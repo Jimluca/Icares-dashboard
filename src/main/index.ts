@@ -32,6 +32,10 @@ import { controleerPrijstabel } from '../shared/prijzen/jaar'
 import { findQrPayloads, parseMigration, toOtpauthUri } from './vault/qr'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
+
+// Tests draaien met een eigen gegevensmap, zodat ze naast een geopend dashboard kunnen lopen
+// (het dashboard laat maar één exemplaar per gegevensmap toe).
+if (process.env.ICARES_USERDATA) app.setPath('userData', process.env.ICARES_USERDATA)
 const LOCK_AFTER_MS = 10 * 60 * 1000
 const CLIPBOARD_CLEAR_S = 30
 
