@@ -1,9 +1,9 @@
 {
   "name": "icares-dashboard",
   "productName": "Icares Dashboard",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "private": true,
-  "description": "Intern dashboard van Icares: wachtwoordkluis en scripts",
+  "description": "Intern dashboard van Icares: documenten, wie is wie, wachtwoordkluis en scripts",
   "main": "./out/main/index.js",
   "type": "module",
   "scripts": {
@@ -14,7 +14,8 @@
     "test": "vitest run",
     "seed": "tsx tools/seed.ts",
     "e2e": "electron-vite build && node tests/e2e.mjs",
-    "dist": "electron-vite build && electron-builder --win portable nsis"
+    "dist": "electron-vite build && electron-builder --win portable nsis",
+    "e2e:documenten": "electron-vite build && node tests/e2e-documenten.mjs"
   },
   "devDependencies": {
     "@types/node": "^26.6.6",
@@ -34,6 +35,7 @@
     "vitest": "^5.1.1"
   },
   "dependencies": {
+    "@azure/msal-node": "^7.2.3",
     "bcryptjs": "^3.0.3",
     "exceljs": "^4.4.0",
     "imapflow": "^2.12.2",

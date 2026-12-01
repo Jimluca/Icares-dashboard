@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import type { RequirementStatus, SettingsView } from '../../shared/ipc'
 import { api, unwrap } from './api'
 import { useAction } from './ui'
+import { M365Settings } from './M365Settings'
 import { SCRIPTS } from '../../shared/scripts'
 
 export function ThisPc() {
@@ -131,6 +132,8 @@ export function ThisPc() {
           </div>
         </>
       )}
+
+      <M365Settings />
     </div>
   )
 }

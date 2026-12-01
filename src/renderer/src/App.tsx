@@ -2,13 +2,16 @@ import { useEffect, useRef, useState } from 'react'
 import type { SessionInfo } from '../../shared/types'
 import { api, unwrap } from './api'
 import { Admin } from './Admin'
+import { Documenten } from './Documenten'
+import { useM365Status } from './m365'
+import { WieIsWie } from './WieIsWie'
 import { Administratie } from './Administratie'
 import { Passwords } from './Passwords'
 import { Scripts } from './Scripts'
 import { ThisPc } from './ThisPc'
 import { Icon, Modal, useAction, useToast } from './ui'
 
-type Page = 'passwords' | 'scripts' | 'pc' | 'admin' | 'administratie'
+type Page = 'documenten' | 'wieiswie' | 'passwords' | 'scripts' | 'pc' | 'admin' | 'administratie'
 
 export function App() {
   const [session, setSession] = useState<SessionInfo | null | undefined>(undefined)
@@ -105,11 +108,13 @@ function Login({ onLogin }: { onLogin: (s: SessionInfo) => void }) {
 }
 
 function Shell({ session, onLogout, onRefresh }: { session: SessionInfo; onLogout: () => void; onRefresh: () => void }) {
-  const [page, setPage] = useState<Page>('passwords')
+  const [page, setPage] = useState<Page>('documenten')
   const [changePw, setChangePw] = useState(false)
   const isSuper = session.role === 'superadmin'
   const canAdministratie = isSuper || session.scriptIds.includes('administratie')
   const nav: { id: Page; label: string; icon: Parameters<typeof Icon>[0]['name'] }[] = [
+    { id: 'documenten', label: 'Documenten', icon: 'doc' },
+    { id: 'wieiswie', label: 'Wie is wie', icon: 'users' },
     { id: 'passwords', label: 'Wachtwoorden', icon: 'key' },
     { id: 'scripts', label: 'Scripts', icon: 'terminal' },
     { id: 'pc', label: 'Deze pc', icon: 'pc' },
@@ -144,6 +149,7 @@ function Shell({ session, onLogout, onRefresh }: { session: SessionInfo; onLogou
           </button>
         </nav>
         <div className="sidebar-foot">
+          <M365Foot />
           <div className="who">
             <div className="who-name">{session.name}</div>
             <div className="who-role">{isSuper ? 'Super admin' : 'Admin'}</div>
@@ -159,6 +165,8 @@ function Shell({ session, onLogout, onRefresh }: { session: SessionInfo; onLogou
         </div>
       </aside>
       <main className="content">
+        {page === 'documenten' && <Documenten />}
+        {page === 'wieiswie' && <WieIsWie />}
         {page === 'passwords' && <Passwords session={session} />}
         {page === 'scripts' && <Scripts />}
         {page === 'pc' && <ThisPc />}
@@ -166,6 +174,22 @@ function Shell({ session, onLogout, onRefresh }: { session: SessionInfo; onLogou
         {page === 'admin' && isSuper && <Admin session={session} onRefresh={onRefresh} />}
       </main>
       {changePw && <ChangePassword onClose={() => setChangePw(false)} />}
+    </div>
+  )
+}
+
+/** Onderin de zijbalk: met welk Microsoft-account dit dashboard gekoppeld is. */
+function M365Foot() {
+  const { status } = useM365Status()
+  if (!status?.connected) return null
+  return (
+    <div className="m365-foot" title="Documenten en Wie is wie komen uit Microsoft 365">
+      <Icon name="cloud" />
+      <span>
+        Microsoft 365
+        <br />
+        <span className="m365-account">{status.account}</span>
+      </span>
     </div>
   )
 }

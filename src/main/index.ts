@@ -7,6 +7,7 @@ import { app, BrowserWindow, clipboard, dialog, ipcMain, nativeImage, shell } fr
 import { channel, type Api, type CopyField, type EditableEntry, type SettingsView } from '../shared/ipc'
 import { SCRIPTS } from '../shared/scripts'
 import type { Entry, EntryInput, EntrySummary, Result } from '../shared/types'
+import type { DocRef } from '../shared/m365'
 import { vaultPath } from './paths'
 import { findScript, insideRoot, runScript, scriptFolder, scriptPath, toView } from './scripts/runner'
 import { checkRequirement, installRequirement, LABELS, PC_REQUIREMENTS } from './scripts/requirements'
@@ -25,6 +26,7 @@ import { localDataDir } from './paths'
 import { loadSettings, saveSettings } from './settings'
 import { openVault, readVaultFile, VaultError, writeVaultFile, type VaultSession } from './vault/vault'
 import { parseTotp, totpCode } from './vault/totp'
+import * as m365 from './m365/service'
 import { findQrPayloads, parseMigration, toOtpauthUri } from './vault/qr'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
@@ -80,6 +82,15 @@ function summary(e: Entry): EntrySummary {
     extra: e.extra,
     updatedAt: e.updatedAt
   }
+}
+
+/** Alleen de twee id's uit wat het scherm meestuurt; de rest haalt het hoofdproces zelf op. */
+function docRef(r: unknown): DocRef {
+  const o = (r ?? {}) as Record<string, unknown>
+  const driveId = String(o.driveId ?? '')
+  const itemId = String(o.itemId ?? '')
+  if (!/^[\w!.-]+$/.test(driveId) || !/^[\w!.-]+$/.test(itemId)) throw new Error('Onbekend bestand.')
+  return { driveId, itemId }
 }
 
 function settingsView(): SettingsView {
@@ -683,6 +694,33 @@ const handlers: Handlers = {
       need()
       await installRequirement(id)
     }),
+  // Microsoft 365: wat iemand ziet, bepalen de rechten in SharePoint en Entra. Wel eerst ingelogd in het dashboard.
+  m365Status: () => wrap(() => (need(), m365.status())),
+  m365Configure: (clientId, tenantId) => wrap(() => (need(), m365.configure(String(clientId), String(tenantId)))),
+  m365Connect: () => wrap(() => (need(), m365.connect())),
+  m365Disconnect: () => wrap(() => (need(), m365.disconnect())),
+  m365Libraries: () => wrap(() => (need(), m365.configuredLibraries())),
+  m365AddLibrary: (siteName) => wrap(() => (need(), m365.addLibrary(String(siteName)))),
+  m365RemoveLibrary: (driveId) => wrap(() => (need(), m365.removeLibrary(String(driveId)))),
+  docsLibraries: () => wrap(() => (need(), m365.listLibraries())),
+  docsSearch: (query) => wrap(() => (need(), m365.search(query))),
+  docsList: (driveId, itemId) => wrap(() => (need(), m365.list(driveId, itemId))),
+  docsRecent: () => wrap(() => (need(), m365.recent())),
+  docsChanged: () => wrap(() => (need(), m365.changed())),
+  docsPinned: () => wrap(() => (need(), m365.pinned())),
+  docsPin: (ref) => wrap(() => (need(), m365.pin(docRef(ref)))),
+  docsUnpin: (ref) => wrap(() => (need(), m365.unpin(docRef(ref)))),
+  docsOpen: (ref) => wrap(() => (need(), m365.open(docRef(ref)))),
+  docsOpenFolder: (ref) => wrap(() => (need(), m365.openFolder(docRef(ref)))),
+  colleaguesList: () => wrap(() => (need(), m365.colleagues())),
+  colleaguePhoto: (id) => wrap(() => (need(), m365.photo(String(id)))),
+  colleagueContact: (id, way) =>
+    wrap(() => {
+      need()
+      if (way !== 'mail' && way !== 'call' && way !== 'chat') throw new Error('Onbekende manier van contact.')
+      return m365.contact(String(id), way)
+    }),
+
   getSettings: () => settingsView(),
   saveSettings: (s) =>
     wrap(() => {

@@ -92,7 +92,7 @@ export function Empty({ children }: { children: ReactNode }) {
   return <div className="empty">{children}</div>
 }
 
-export function Icon({ name }: { name: 'lock' | 'key' | 'terminal' | 'pc' | 'shield' | 'copy' | 'eye' | 'eyeoff' | 'link' | 'edit' | 'plus' | 'folder' | 'doc' | 'play' | 'search' | 'clock' | 'logout' }) {
+export function Icon({ name }: { name: 'lock' | 'key' | 'terminal' | 'pc' | 'shield' | 'copy' | 'eye' | 'eyeoff' | 'link' | 'edit' | 'plus' | 'folder' | 'doc' | 'play' | 'search' | 'clock' | 'logout' | 'users' | 'star' | 'mail' | 'phone' | 'chat' | 'cloud' }) {
   const paths: Record<string, string> = {
     lock: 'M7 11V8a5 5 0 0 1 10 0v3M5 11h14v10H5z',
     key: 'M15 7a4 4 0 1 1-3.9 5H3v3h3v3h3v-3h2.1A4 4 0 0 1 15 7z',
@@ -110,7 +110,13 @@ export function Icon({ name }: { name: 'lock' | 'key' | 'terminal' | 'pc' | 'shi
     play: 'M7 4l13 8-13 8z',
     search: 'M11 18a7 7 0 1 1 0-14 7 7 0 0 1 0 14zM16 16l5 5',
     clock: 'M12 21a9 9 0 1 1 0-18 9 9 0 0 1 0 18zM12 7v5l3 2',
-    logout: 'M15 4h4v16h-4M10 8l-4 4 4 4M6 12h10'
+    logout: 'M15 4h4v16h-4M10 8l-4 4 4 4M6 12h10',
+    users: 'M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM2 21a7 7 0 0 1 14 0M16 3.5a4 4 0 0 1 0 7.5M18 21a7 7 0 0 0-3-5.7',
+    star: 'M12 3l2.8 5.7 6.2.9-4.5 4.4 1.1 6.2L12 17.3 6.4 20.2l1.1-6.2L3 9.6l6.2-.9z',
+    mail: 'M3 5h18v14H3zM3 6l9 7 9-7',
+    phone: 'M5 3h4l2 5-2.5 1.5a11 11 0 0 0 6 6L16 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 5a2 2 0 0 1 2-2z',
+    chat: 'M4 5h16v11H8l-4 4zM8 9h8M8 12h5',
+    cloud: 'M7 18a5 5 0 1 1 .9-9.9A6 6 0 0 1 19 10a4 4 0 0 1-1 8z'
   }
   return (
     <svg className="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">

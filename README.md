@@ -1,6 +1,6 @@
 # Icares Dashboard
 
-Intern Windows-programma met de overdracht van Robert: een versleutelde wachtwoordkluis (met 2FA-codes) en zijn scripts. Inloggen gaat alleen met een wachtwoord, met twee rollen: **super admin** en **admin**.
+Intern Windows-programma van Icares: **Documenten** en **Wie is wie** uit Microsoft 365, en de overdracht van Robert: een versleutelde wachtwoordkluis (met 2FA-codes) en zijn scripts. Inloggen gaat met een wachtwoord, met twee rollen: **super admin** en **admin**.
 
 > Status: lokale ontwikkelversie. Er is nog geen installer, en er is nog geen update-bestand om de kluis naar collega's te sturen.
 
@@ -19,7 +19,9 @@ De tijdelijke inlogwachtwoorden staan in `dev-credentials.local.txt`. Die worden
 | | Plek |
 |---|---|
 | Kluis (versleuteld) | `%APPDATA%\IcaresDashboard\vault.json`, met de vorige versie als `vault.json.bak` |
-| Instellingen per pc | `%APPDATA%\IcaresDashboard\settings.json` |
+| Instellingen per pc | `%APPDATA%\IcaresDashboard\settings.json` (ook de Microsoft 365-ID's, bibliotheken en vastgepinde bestanden) |
+| Microsoft 365-koppeling (versleuteld met Windows) | `%APPDATA%\IcaresDashboard\m365-cache.bin` |
+| Foto's van collega's (7 dagen) | `%LOCALAPPDATA%\IcaresDashboard\fotos` |
 | Scripts | SharePoint `MT - Documents\Scripts`, standaard `%USERPROFILE%\Icares B.V\MT - Documents\Scripts` |
 | Python-omgeving linkchecker | `%LOCALAPPDATA%\IcaresDashboard\venvs\linkchecker`, per pc en niet in SharePoint |
 
@@ -42,6 +44,26 @@ De tijdelijke inlogwachtwoorden staan in `dev-credentials.local.txt`. Die worden
   - Het dashboard kan een database-tunnel openen met Windows-ssh, als vervanging van Babun.
   - De pagina "Deze pc" controleert wat er geïnstalleerd is en installeert ontbrekende onderdelen.
 
+## Documenten en Wie is wie (Microsoft 365)
+
+- **Documenten** zoekt in naam én inhoud van de bestanden in de SharePoint-sites **Company**, **MT** en **Personeel**, laat de mappen zien, en toont *Mijn recente bestanden*, *Pas gewijzigd in de mappen* en vastgepinde bestanden. Staat een bestand gesynchroniseerd op de pc (`%USERPROFILE%\Icares B.V\…`), dan opent het in Word/Excel; anders in de browser.
+- **Wie is wie** toont alle collega's uit Microsoft 365 met functie, afdeling en foto, met mailen, bellen en Teams-chat.
+- Iedereen ziet alleen wat hij of zij in SharePoint ook mag zien. Het dashboard heeft alleen **leesrechten**.
+- Elke medewerker koppelt één keer met zijn werkaccount (knop op de pagina); dat gebeurt in de eigen browser, het dashboard ziet het Microsoft-wachtwoord nooit.
+- Extra sites (bijv. Directie) voeg je toe bij **Deze pc → Microsoft 365**.
+
+### Eenmalig instellen in Microsoft Entra (beheerder)
+
+1. **entra.microsoft.com → Applicaties → App-registraties → Nieuwe registratie**
+   - Naam: `Icares Dashboard`
+   - Ondersteunde accounttypen: *Alleen accounts in deze organisatiemap (Icares B.V.)*
+   - Omleidings-URI: *Openbare client/systeemeigen (mobiel en desktop)* → `http://localhost`
+2. Noteer op **Overzicht** de *Toepassings-id (client)* en de *Map-id (tenant)*.
+3. **Verificatie** → *Openbare clientstromen toestaan* → **Ja**.
+4. **API-machtigingen → Een machtiging toevoegen → Microsoft Graph → Gedelegeerde machtigingen**: `Files.Read.All`, `Sites.Read.All`, `User.Read.All`, `offline_access` (`User.Read` staat er al).
+5. **Beheerderstoestemming verlenen voor Icares B.V.**
+6. Vul de twee ID's in het dashboard in bij **Deze pc → Microsoft 365**. Er is geen clientgeheim nodig.
+
 ## Administratie
 
 Het menu **Administratie** toont de bestaande administratie-app (map `Wefact automatisering`, Python/Flask op `127.0.0.1:47815`) in het dashboard en start die als hij nog niet draait. Alleen gebruikers met het recht "Administratie (WeFact)" zien het. Op een nieuwe pc biedt het dashboard `installeren.bat` aan.
@@ -62,7 +84,13 @@ npm test
 npm run e2e
 ```
 
-`npm test` test de versleuteling, de rechten en 2FA. `npm run e2e` start het echte programma op een kopie van de kluis en controleert inloggen, de rechten van super admin en admin, de scripts en "Deze pc".
+`npm test` test de versleuteling, de rechten, 2FA en de Microsoft 365-onderdelen. `npm run e2e` start het echte programma op een kopie van de kluis en controleert inloggen, de rechten van super admin en admin, de scripts en "Deze pc".
+
+```powershell
+npm run e2e:documenten
+```
+
+`npm run e2e:documenten` start het echte programma met een tijdelijke testkluis en een nagebootste Microsoft Graph (`tests/fake-graph.mjs`) en klikt Documenten, Wie is wie en de koppeling door. Het raakt de echte kluis, instellingen en SharePoint niet; schermafbeeldingen komen in `test-output/`.
 
 ## Op een andere pc verder werken
 

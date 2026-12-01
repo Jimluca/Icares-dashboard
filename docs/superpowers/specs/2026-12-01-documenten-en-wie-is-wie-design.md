@@ -54,7 +54,8 @@ rechten in de kluis.
 - `auth.ts`
   - `@azure/msal-node` als *public client* (geen geheim), interactief inloggen via de systeembrowser met een
     loopback-adres (`http://localhost`) en PKCE.
-  - Scopes: `User.Read`, `Files.Read.All`, `Sites.Read.All`, `User.ReadBasic.All`, `offline_access`.
+  - Scopes: `User.Read`, `Files.Read.All`, `Sites.Read.All`, `User.Read.All`, `offline_access`. (`User.ReadBasic.All`
+    geeft geen functie, afdeling en telefoon; daarom `User.Read.All`.)
   - Tokencache versleuteld met Electron `safeStorage` in `%APPDATA%\IcaresDashboard\m365-cache.bin`.
   - Tokens worden stil ververst; lukt dat niet, dan is de status "opnieuw koppelen nodig".
 - `graph.ts`: dunne `fetch`-laag naar Microsoft Graph (`https://graph.microsoft.com/v1.0`, te overschrijven met
@@ -88,9 +89,11 @@ De pagina **Deze pc** (waar de instellingen nu ook staan) krijgt een blok **Micr
 
 ### Contract en schermen
 
-- Nieuwe methodes in `src/shared/ipc.ts` en de lijst in `src/preload/index.ts`: `m365Status`, `m365Connect`,
-  `m365Disconnect`, `docsLibraries`, `docsSearch`, `docsList`, `docsRecent`, `docsChanged`, `docsOpen`,
-  `docsOpenFolder`, `docsPin`, `docsUnpin`, `peopleDirectory`, `personPhoto`.
+- Nieuwe methodes in `src/shared/ipc.ts` en de lijst in `src/preload/index.ts`: `m365Status`, `m365Configure`,
+  `m365Connect`, `m365Disconnect`, `m365Libraries`, `m365AddLibrary`, `m365RemoveLibrary`, `docsLibraries`,
+  `docsSearch`, `docsList`, `docsRecent`, `docsChanged`, `docsPinned`, `docsPin`, `docsUnpin`, `docsOpen`,
+  `docsOpenFolder`, `colleaguesList`, `colleaguePhoto`, `colleagueContact`. ("colleague" i.p.v. "people":
+  `people*` bestaat al voor het verwijderen van platformgebruikers.) Het kruimelpad bij bladeren houdt het scherm bij.
 - Alle handlers vragen eerst `need()` (ingelogd in het dashboard). Tokens verlaten het hoofdproces nooit.
 - Nieuwe schermen `src/renderer/src/Documenten.tsx` en `src/renderer/src/WieIsWie.tsx`, in de bestaande stijl
   (`styles.css`, `ui.tsx`).
@@ -99,7 +102,7 @@ De pagina **Deze pc** (waar de instellingen nu ook staan) krijgt een blok **Micr
 
 1. App-registratie "Icares Dashboard", accounttype "alleen deze organisatie".
 2. Platform "Mobiele en desktoptoepassingen", omleidings-URI `http://localhost`; "Openbare clientstromen" aan.
-3. Gedelegeerde Graph-machtigingen: `User.Read`, `Files.Read.All`, `Sites.Read.All`, `User.ReadBasic.All`,
+3. Gedelegeerde Graph-machtigingen: `User.Read`, `Files.Read.All`, `Sites.Read.All`, `User.Read.All`,
    `offline_access`.
 4. "Beheerderstoestemming verlenen voor Icares B.V.".
 5. Client-ID en tenant-ID invullen in het dashboard (pagina Deze pc, blok Microsoft 365).

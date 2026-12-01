@@ -3,6 +3,7 @@ import type { IpiConfig, IpiPreview, IpiSendOptions, IpiSendResult, MarkPaidResu
 import type { DeleteOutcome, OrgPerson, OrgSearchHit } from './people'
 import type { FontysPlan, FontysResult, FontysSettings } from './fontys'
 import type { ScriptDef } from './scripts'
+import type { Colleague, ContactWay, DocItem, DocRef, DocSearchQuery, Library, M365Status } from './m365'
 import type {
   Entry,
   EntryInput,
@@ -202,6 +203,32 @@ export interface Api {
   adminOpenDemo(): Promise<Result<boolean>>
   adminRemoveDemo(): Promise<Result>
   onAdminProgress(cb: (line: string) => void): () => void
+
+  // microsoft 365: koppeling en bibliotheken
+  m365Status(): Promise<Result<M365Status>>
+  m365Configure(clientId: string, tenantId: string): Promise<Result<M365Status>>
+  m365Connect(): Promise<Result<M365Status>>
+  m365Disconnect(): Promise<Result<M365Status>>
+  m365Libraries(): Promise<Result<Library[]>>
+  m365AddLibrary(siteName: string): Promise<Result<Library[]>>
+  m365RemoveLibrary(driveId: string): Promise<Result<Library[]>>
+
+  // documenten
+  docsLibraries(): Promise<Result<Library[]>>
+  docsSearch(query: DocSearchQuery): Promise<Result<DocItem[]>>
+  docsList(driveId: string, itemId: string | null): Promise<Result<DocItem[]>>
+  docsRecent(): Promise<Result<DocItem[]>>
+  docsChanged(): Promise<Result<DocItem[]>>
+  docsPinned(): Promise<Result<DocItem[]>>
+  docsPin(ref: DocRef): Promise<Result<DocItem[]>>
+  docsUnpin(ref: DocRef): Promise<Result<DocItem[]>>
+  docsOpen(ref: DocRef): Promise<Result<'lokaal' | 'browser'>>
+  docsOpenFolder(ref: DocRef): Promise<Result<'lokaal' | 'browser'>>
+
+  // wie is wie
+  colleaguesList(): Promise<Result<Colleague[]>>
+  colleaguePhoto(id: string): Promise<Result<string | null>>
+  colleagueContact(id: string, way: ContactWay): Promise<Result>
 
   // pc
   checkRequirements(ids?: string[]): Promise<RequirementStatus[]>

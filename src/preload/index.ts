@@ -15,6 +15,9 @@ const METHODS: (keyof Api)[] = [
   'fontysPickExcel', 'fontysPlan', 'fontysApply', 'fontysSaveSql',
   'linkInstitutions', 'linkUrlsFromDb', 'linkUrlsFromFile', 'linkCheck', 'linkCancel',
   'adminStatus', 'adminStart', 'adminInstall', 'adminMakeDemo', 'adminOpenDemo', 'adminRemoveDemo',
+  'm365Status', 'm365Configure', 'm365Connect', 'm365Disconnect', 'm365Libraries', 'm365AddLibrary', 'm365RemoveLibrary',
+  'docsLibraries', 'docsSearch', 'docsList', 'docsRecent', 'docsChanged', 'docsPinned', 'docsPin', 'docsUnpin', 'docsOpen', 'docsOpenFolder',
+  'colleaguesList', 'colleaguePhoto', 'colleagueContact',
   'checkRequirements', 'installRequirement', 'getSettings', 'saveSettings', 'pickFolder'
 ]
 
