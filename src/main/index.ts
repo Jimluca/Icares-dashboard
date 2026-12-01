@@ -30,7 +30,7 @@ import * as m365 from './m365/service'
 import { laadPrijzen, slaPrijzenOp } from './prijzen/opslag'
 import { maakDocument } from './documenten/service'
 import { naarPdf } from './documenten/pdf'
-import { WeFact } from './wefact/client'
+import { GEEN_SLEUTEL, kiesWefactSleutel, WeFact } from './wefact/client'
 import { controleerPrijstabel } from '../shared/prijzen/jaar'
 import { findQrPayloads, parseMigration, toOtpauthUri } from './vault/qr'
 
@@ -114,11 +114,17 @@ function needOffertes(): VaultSession {
   return s
 }
 
-/** WeFact met de sleutel uit de kluis (vermelding "WeFact API" in een groep waar deze gebruiker bij kan). */
-function wefactVoor(s: VaultSession): WeFact {
-  const sleutel = s.findConfigured(undefined, 'WeFact API')?.password
-  if (!sleutel) throw new Error('Er staat geen WeFact-sleutel in de kluis die jij kunt gebruiken (vermelding "WeFact API"). Vraag de super admin om toegang.')
-  return new WeFact(sleutel)
+/** WeFact met de sleutel uit de kluis (een vermelding met "WeFact" in de titel, in een groep waar deze gebruiker bij kan). */
+async function metWefact<T>(s: VaultSession, doe: (w: WeFact) => Promise<T>): Promise<T> {
+  const k = kiesWefactSleutel(s.listEntries())
+  if (!k) throw new Error(GEEN_SLEUTEL)
+  try {
+    return await doe(new WeFact(k.sleutel))
+  } catch (e) {
+    // Bij een geweigerde sleutel noemen welke kluisvermelding gebruikt werd
+    if (e instanceof Error && /sleutel|api.?key|authent/i.test(e.message)) throw new Error(`${e.message} (gebruikt: kluisvermelding "${k.titel}"; staat daar de API-sleutel uit WeFact > Instellingen > API in?)`)
+    throw e
+  }
 }
 
 /** Testmodus: WeFact wijst naar een server op deze pc. Dan worden bestanden niet echt geopend en (desgewenst) geen PDF's gemaakt. */
@@ -676,7 +682,7 @@ const handlers: Handlers = {
       const s = need()
       const root = loadSettings().adminRoot
       // In de demo mag de WeFact-sleutel uit de kluis gebruikt worden om live te lezen (opslaan blijft geblokkeerd)
-      const key = s.findConfigured(undefined, 'WeFact API')?.password
+      const key = kiesWefactSleutel(s.listEntries())?.sleutel
       await administratie.start(root, key)
       return administratie.status(root)
     }),
@@ -773,9 +779,9 @@ const handlers: Handlers = {
     wrap(async () => {
       const s = needOffertes()
       const t = String(tekst ?? '').trim()
-      return t.length < 2 ? [] : wefactVoor(s).zoekDebiteuren(t.slice(0, 100))
+      return t.length < 2 ? [] : metWefact(s, (w) => w.zoekDebiteuren(t.slice(0, 100)))
     }),
-  wefactDebiteur: (id) => wrap(async () => wefactVoor(needOffertes()).debiteur(Number(id))),
+  wefactDebiteur: (id) => wrap(async () => metWefact(needOffertes(), (w) => w.debiteur(Number(id)))),
   documentMaken: (opdracht) =>
     wrap(async () => {
       const s = needOffertes()

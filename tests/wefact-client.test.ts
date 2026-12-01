@@ -1,5 +1,16 @@
 import { describe, expect, it } from 'vitest'
-import { plat, WeFact } from '../src/main/wefact/client'
+import { kiesWefactSleutel, plat, WeFact } from '../src/main/wefact/client'
+
+describe('WeFact-sleutel in de kluis', () => {
+  it('vindt de vermelding ook met een andere schrijfwijze, en kiest de API-vermelding', () => {
+    expect(kiesWefactSleutel([{ title: 'Wefact api-sleutel', password: ' k1 ' }])).toEqual({ sleutel: 'k1', titel: 'Wefact api-sleutel' })
+    expect(kiesWefactSleutel([{ title: 'WeFact (inloggen)', password: 'web' }, { title: 'WeFact API', password: 'api' }])?.sleutel).toBe('api')
+    expect(kiesWefactSleutel([{ title: 'WeFact', password: 'x' }])?.titel).toBe('WeFact')
+  })
+  it('geen WeFact-vermelding of zonder wachtwoord: geen sleutel', () => {
+    expect(kiesWefactSleutel([{ title: 'Mollie API', password: 'x' }, { title: 'WeFact API', password: '' }])).toBeNull()
+  })
+})
 
 type Aanvraag = Record<string, string>
 
