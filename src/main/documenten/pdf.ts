@@ -5,6 +5,7 @@ import fs from 'node:fs'
 const SCRIPT = `
 $ErrorActionPreference = 'Stop'
 $word = $null; $doc = $null
+$voor = @(Get-Process WINWORD -ErrorAction SilentlyContinue | ForEach-Object { $_.Id })
 try {
   $word = New-Object -ComObject Word.Application
   $word.Visible = $false
@@ -12,8 +13,11 @@ try {
   $doc = $word.Documents.Open($env:ICARES_DOCX, $false, $true, $false)
   $doc.ExportAsFixedFormat($env:ICARES_PDF, 17)
 } finally {
-  if ($doc) { $doc.Close(0) }
-  if ($word) { $word.Quit(); [void][Runtime.InteropServices.Marshal]::ReleaseComObject($word) }
+  try { if ($doc) { $doc.Close(0) } } catch {}
+  try { if ($word) { $word.Quit(); [void][Runtime.InteropServices.Marshal]::ReleaseComObject($word) } } catch {}
+  # Een Word dat wij startten en dat na een fout onzichtbaar bleef hangen, opruimen (nooit een Word met een venster)
+  Start-Sleep -Milliseconds 500
+  Get-Process WINWORD -ErrorAction SilentlyContinue | Where-Object { $voor -notcontains $_.Id -and $_.MainWindowHandle -eq 0 } | Stop-Process -Force -ErrorAction SilentlyContinue
 }
 `
 
@@ -24,9 +28,27 @@ export function heeftWord(): Promise<boolean> {
 
 export type PdfUitkomst = { ok: true; pdf: string } | { ok: false; reden: string }
 
+// Word één opdracht tegelijk geven: twee Word-automatiseringen vlak na elkaar botsen soms.
+let wachtrij: Promise<unknown> = Promise.resolve()
+const pauze = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms))
+
 /** Maakt `<naam>.pdf` naast het Word-bestand. Geeft een reden terug als het niet lukt (het Word-bestand blijft staan). */
-export async function naarPdf(docx: string, timeoutMs = 90000): Promise<PdfUitkomst> {
-  if (!(await heeftWord())) return { ok: false, reden: 'Word is niet gevonden op deze pc.' }
+export function naarPdf(docx: string, timeoutMs = 90000): Promise<PdfUitkomst> {
+  const taak = wachtrij.then(async () => {
+    if (!(await heeftWord())) return { ok: false, reden: 'Word is niet gevonden op deze pc.' } as PdfUitkomst
+    let r = await eenPoging(docx, timeoutMs)
+    // Word was net nog aan het afsluiten (verbinding verbroken / COM niet beschikbaar): even wachten en opnieuw
+    for (let i = 0; i < 2 && !r.ok && /0x80010108|0x80080005|classfactory|verbroken|disconnected/i.test(r.reden); i++) {
+      await pauze(2000)
+      r = await eenPoging(docx, timeoutMs)
+    }
+    return r
+  })
+  wachtrij = taak.catch(() => undefined)
+  return taak
+}
+
+function eenPoging(docx: string, timeoutMs: number): Promise<PdfUitkomst> {
   const pdf = docx.replace(/\.docx$/i, '.pdf')
   return new Promise((resolve) => {
     execFile(

@@ -197,8 +197,9 @@ export function documentData(k: Keuze, u: Uitkomst, t: Prijstabel, klant: Klantg
     Niveau: k.niveau ?? '',
     Keuze: u.regels.map((r) => (r.aantal > 1 ? `${r.aantal} × ${r.omschrijving}` : r.omschrijving)).join(', '),
     N_ExtraProfessional: String(extraProf?.aantal ?? 0),
-    B_ExtraProfessional: bedrag(extraProf?.bedragCenten ?? 0),
-    B_Km: bedrag(km?.bedragCenten ?? 0),
+    // In de smalle vakken van de sjablonen: zelfde stijl als de prijzen ("500", "22,50")
+    B_ExtraProfessional: prijsTekst(extraProf?.bedragCenten ?? 0),
+    B_Km: prijsTekst(km?.bedragCenten ?? 0),
     // bedragen
     ...prijsVelden(pp, k),
     regels: u.regels.map((r) => ({ Omschrijving: r.omschrijving, Aantal: String(r.aantal), Stukprijs: bedrag(r.stukCenten), Bedrag: bedrag(r.bedragCenten) })),

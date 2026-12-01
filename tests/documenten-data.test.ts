@@ -56,7 +56,7 @@ describe('documentgegevens', () => {
   it('prijzen zonder Groot pakket zijn "n.v.t."; kleine bedragen met centen', () => {
     expect(data({ jaar: 2026, product: 'ip-onderwijs', variant: 'nieuw', pakket: 'basis' }).P_Groot).toBe('n.v.t.')
     expect(prijsTekst(50)).toBe('0,50')
-    expect(data({ jaar: 2027, product: 'training', training: 'locatie', km: 40 })).toMatchObject({ P_PerKm: '0,75', B_Km: '30,00' })
+    expect(data({ jaar: 2027, product: 'training', training: 'locatie', km: 40 })).toMatchObject({ P_PerKm: '0,75', B_Km: '30' })
   })
 
   it('weigert als er niet gerekend kan worden', () => {
