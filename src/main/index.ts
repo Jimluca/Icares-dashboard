@@ -27,6 +27,8 @@ import { loadSettings, saveSettings } from './settings'
 import { openVault, readVaultFile, VaultError, writeVaultFile, type VaultSession } from './vault/vault'
 import { parseTotp, totpCode } from './vault/totp'
 import * as m365 from './m365/service'
+import { laadPrijzen, slaPrijzenOp } from './prijzen/opslag'
+import { controleerPrijstabel } from '../shared/prijzen/jaar'
 import { findQrPayloads, parseMigration, toOtpauthUri } from './vault/qr'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
@@ -95,7 +97,14 @@ function docRef(r: unknown): DocRef {
 
 function settingsView(): SettingsView {
   const s = loadSettings()
-  return { ...s, scriptsRootExists: fs.existsSync(s.scriptsRoot) }
+  return { ...s, scriptsRootExists: fs.existsSync(s.scriptsRoot), salesRootExists: fs.existsSync(s.salesRoot) }
+}
+
+/** Offertes, licenties en conceptfacturen: eigen recht (super admin altijd). */
+function needOffertes(): VaultSession {
+  const s = need()
+  if (!s.canUseScript('offertes')) throw new Error('Je hebt geen toegang tot offertes en licenties.')
+  return s
 }
 
 let clipTimer: NodeJS.Timeout | null = null
@@ -719,6 +728,21 @@ const handlers: Handlers = {
       need()
       if (way !== 'mail' && way !== 'call' && way !== 'chat') throw new Error('Onbekende manier van contact.')
       return m365.contact(String(id), way)
+    }),
+
+  prijzenLaden: () =>
+    wrap(() => {
+      needOffertes()
+      return laadPrijzen(loadSettings().salesRoot)
+    }),
+  prijzenOpslaan: (tabel, versie) =>
+    wrap(() => {
+      const s = needSuper()
+      controleerPrijstabel(tabel)
+      const root = loadSettings().salesRoot
+      slaPrijzenOp(root, tabel, String(versie), s.info().name)
+      audit(s.info().name, 'prijzen opgeslagen', 0, `jaren ${tabel.jaren.map((j) => j.jaar).join(', ')}`)
+      return laadPrijzen(root)
     }),
 
   getSettings: () => settingsView(),

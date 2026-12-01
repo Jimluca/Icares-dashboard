@@ -40,6 +40,28 @@ function verhoogAlles(x: unknown, factor: number): unknown {
   return x
 }
 
+/** Controleert een prijstabel van buiten (scherm of gedeeld bestand) voordat die wordt opgeslagen. */
+export function controleerPrijstabel(t: unknown): asserts t is Prijstabel {
+  const tabel = t as Prijstabel
+  if (!tabel || !Array.isArray(tabel.jaren)) throw new Error('De prijstabel is ongeldig (geen jaren).')
+  const jaren = new Set<number>()
+  for (const j of tabel.jaren) {
+    if (!Number.isInteger(j.jaar) || j.jaar < 2000 || j.jaar > 2100) throw new Error(`Ongeldig jaar: ${String(j.jaar)}.`)
+    if (jaren.has(j.jaar)) throw new Error(`Het jaar ${j.jaar} staat dubbel in de prijstabel.`)
+    jaren.add(j.jaar)
+    const loop = (x: unknown, waar: string): void => {
+      if (Array.isArray(x)) return x.forEach((v, i) => loop(v, `${waar}[${i}]`))
+      if (!x || typeof x !== 'object') return
+      for (const [k, v] of Object.entries(x as Record<string, unknown>)) {
+        if (k === 'centen' && (!Number.isInteger(v) || (v as number) < 0)) throw new Error(`Ongeldig bedrag bij ${waar} (${j.jaar}).`)
+        if (k === 'wefact' && v !== undefined && (typeof v !== 'string' || v.length > 40)) throw new Error(`Ongeldige WeFact-code bij ${waar} (${j.jaar}).`)
+        loop(v, `${waar}.${k}`)
+      }
+    }
+    loop(j.producten, 'prijzen')
+  }
+}
+
 /** Maakt `naarJaar` als kopie van `vanJaar`, met alle bedragen `procent` hoger. */
 export function nieuwJaar(t: Prijstabel, vanJaar: number, naarJaar: number, procent: number): Prijstabel {
   const bron = t.jaren.find((j) => j.jaar === vanJaar)

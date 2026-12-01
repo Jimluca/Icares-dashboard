@@ -4,6 +4,7 @@ import type { DeleteOutcome, OrgPerson, OrgSearchHit } from './people'
 import type { FontysPlan, FontysResult, FontysSettings } from './fontys'
 import type { ScriptDef } from './scripts'
 import type { Colleague, ContactWay, DocItem, DocRef, DocSearchQuery, Library, M365Status } from './m365'
+import type { Prijstabel } from './prijzen/types'
 import type {
   Entry,
   EntryInput,
@@ -37,7 +38,19 @@ export interface SettingsView {
   scriptsRoot: string
   scriptsRootExists: boolean
   adminRoot: string
+  salesRoot: string
+  salesRootExists: boolean
   tunnel: { host: string; user: string; localPort: number; remotePort: number; database: string }
+}
+
+/** De prijstabel zoals het dashboard hem gebruikt (ingebouwd, of samengevoegd met het gedeelde bestand). */
+export interface PrijzenView {
+  tabel: Prijstabel
+  /** Versie van het gedeelde bestand; nodig bij opslaan om gelijktijdige wijzigingen te herkennen. */
+  versie: string
+  bron: 'ingebouwd' | 'gedeeld'
+  bestand: string
+  waarschuwing?: string
 }
 
 export interface AdminAppStatus {
@@ -229,6 +242,10 @@ export interface Api {
   colleaguesList(): Promise<Result<Colleague[]>>
   colleaguePhoto(id: string): Promise<Result<string | null>>
   colleagueContact(id: string, way: ContactWay): Promise<Result>
+
+  // offertes en licenties: prijzen
+  prijzenLaden(): Promise<Result<PrijzenView>>
+  prijzenOpslaan(tabel: Prijstabel, versie: string): Promise<Result<PrijzenView>>
 
   // pc
   checkRequirements(ids?: string[]): Promise<RequirementStatus[]>

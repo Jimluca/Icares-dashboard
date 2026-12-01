@@ -2,7 +2,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { ICARES_M365, type DocItem, type Library } from '../shared/m365'
-import { defaultScriptsRoot, settingsPath } from './paths'
+import { defaultSalesRoot, defaultScriptsRoot, settingsPath } from './paths'
 import { defaultAdminRoot } from './administratie'
 
 /** De koppeling met Microsoft 365. Client-ID en tenant-ID zijn geen geheimen. */
@@ -18,6 +18,8 @@ export interface M365Settings {
 export interface Settings {
   scriptsRoot: string
   adminRoot: string
+  /** "01 Marketing - Sales - Klanten": prijzen, offertesjablonen en klantmappen. */
+  salesRoot: string
   tunnel: {
     host: string
     user: string
@@ -34,6 +36,7 @@ export function defaultSettings(): Settings {
   return {
     scriptsRoot: defaultScriptsRoot(),
     adminRoot: defaultAdminRoot(),
+    salesRoot: defaultSalesRoot(),
     tunnel: {
       host: 'platform.icares.com',
       user: 'icaresdba',
@@ -81,6 +84,7 @@ export function saveSettings(s: Omit<Settings, 'knownHosts' | 'm365'> & { knownH
   const clean: Settings = {
     scriptsRoot: String(s.scriptsRoot).trim(),
     adminRoot: String(s.adminRoot ?? defaultAdminRoot()).trim(),
+    salesRoot: String(s.salesRoot || defaultSalesRoot()).trim(),
     tunnel: {
       host: String(s.tunnel.host).trim(),
       user: String(s.tunnel.user).trim(),

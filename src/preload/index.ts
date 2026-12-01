@@ -18,6 +18,7 @@ const METHODS: (keyof Api)[] = [
   'm365Status', 'm365Configure', 'm365Connect', 'm365Disconnect', 'm365Libraries', 'm365AddLibrary', 'm365RemoveLibrary',
   'docsLibraries', 'docsSearch', 'docsList', 'docsRecent', 'docsChanged', 'docsPinned', 'docsPin', 'docsUnpin', 'docsOpen', 'docsOpenFolder',
   'colleaguesList', 'colleaguePhoto', 'colleagueContact',
+  'prijzenLaden', 'prijzenOpslaan',
   'checkRequirements', 'installRequirement', 'getSettings', 'saveSettings', 'pickFolder'
 ]
 

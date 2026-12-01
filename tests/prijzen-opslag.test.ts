@@ -4,7 +4,7 @@ import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { laadPrijzen, prijsBestand, slaPrijzenOp } from '../src/main/prijzen/opslag'
 import { INGEBOUWDE_PRIJZEN } from '../src/shared/prijzen/catalogus'
-import { nieuwJaar, samenvoegen } from '../src/shared/prijzen/jaar'
+import { controleerPrijstabel, nieuwJaar, samenvoegen } from '../src/shared/prijzen/jaar'
 import type { PakketPrijzen, Prijstabel } from '../src/shared/prijzen/types'
 
 let root: string
@@ -49,6 +49,17 @@ describe('nieuw jaar', () => {
   it('weigert een jaar dat al bestaat of een bronjaar dat ontbreekt', () => {
     expect(() => nieuwJaar(INGEBOUWDE_PRIJZEN, 2026, 2027, 3)).toThrow(/bestaat al/)
     expect(() => nieuwJaar(INGEBOUWDE_PRIJZEN, 2020, 2028, 3)).toThrow(/2020/)
+  })
+})
+
+describe('controle', () => {
+  it('accepteert de ingebouwde prijzen en weigert kapotte bedragen of dubbele jaren', () => {
+    expect(() => controleerPrijstabel(INGEBOUWDE_PRIJZEN)).not.toThrow()
+    const kapot = JSON.parse(JSON.stringify(INGEBOUWDE_PRIJZEN)) as Prijstabel
+    ;(kapot.jaren[0].producten['ip-standaard'] as PakketPrijzen).basis.centen = -5
+    expect(() => controleerPrijstabel(kapot)).toThrow(/Ongeldig bedrag/)
+    expect(() => controleerPrijstabel({ jaren: [INGEBOUWDE_PRIJZEN.jaren[0], INGEBOUWDE_PRIJZEN.jaren[0]] })).toThrow(/dubbel/)
+    expect(() => controleerPrijstabel({})).toThrow(/ongeldig/)
   })
 })
 

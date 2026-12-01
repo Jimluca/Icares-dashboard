@@ -106,6 +106,22 @@ export function ThisPc() {
                 </button>
               </div>
             </label>
+            <label className="field">
+              <span>Map sales ("01 Marketing - Sales - Klanten": prijzen, offertesjablonen en klantmappen)</span>
+              <div className="input-with-btns">
+                <input value={settings.salesRoot} onChange={(e) => setSettings({ ...settings, salesRoot: e.target.value })} />
+                <button
+                  className="btn btn-sm"
+                  onClick={async () => {
+                    const p = await api.pickFolder()
+                    if (p) setSettings({ ...settings, salesRoot: p })
+                  }}
+                >
+                  Kiezen…
+                </button>
+              </div>
+              {!settings.salesRootExists && <em className="form-error">Deze map bestaat niet op deze pc. Synchroniseer "Personeel - Documenten" of kies de juiste map.</em>}
+            </label>
             <div className="grid-form">
               <label className="field">
                 <span>Tunnel: server</span>
