@@ -38,11 +38,13 @@
   "dependencies": {
     "@azure/msal-node": "^7.2.3",
     "bcryptjs": "^3.0.3",
+    "docxtemplater": "^3.71.1",
     "exceljs": "^4.4.0",
     "imapflow": "^2.12.2",
     "jsqr": "^1.4.0",
     "mysql2": "^3.24.6",
     "nodemailer": "^10.6.1",
+    "pizzip": "^3.3.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "ssh2": "^1.17.0"
