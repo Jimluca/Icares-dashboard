@@ -53,7 +53,9 @@ export function klantmapVoor(salesRoot: string, product: ProductId, klant: strin
 const dmj = (d: Date): string => `${d.getDate()}-${d.getMonth() + 1}-${d.getFullYear()}`
 
 export function bestandsnaam(soort: Soort, productCode: string, klant: string, datum: Date): string {
-  return `${soort === 'offerte' ? 'Offerte' : 'Licentieovk'}_${productCode}_${veiligeNaam(klant)}_${dmj(datum)}.docx`
+  // Midden in een bestandsnaam mag een punt wel ("Arbotaal B.V._1-12-2026"); alleen verboden tekens eruit.
+  const deel = klant.replace(/[<>:"/\\|?*\u0000-\u001f]/g, '').replace(/\s+/g, ' ').trim()
+  return `${soort === 'offerte' ? 'Offerte' : 'Licentieovk'}_${productCode}_${deel}_${dmj(datum)}.docx`
 }
 
 /** Een naam die nog niet bestaat (ook niet als PDF), met " (2)", " (3)" … erachter. */

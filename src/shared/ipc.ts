@@ -5,6 +5,8 @@ import type { FontysPlan, FontysResult, FontysSettings } from './fontys'
 import type { ScriptDef } from './scripts'
 import type { Colleague, ContactWay, DocItem, DocRef, DocSearchQuery, Library, M365Status } from './m365'
 import type { Prijstabel } from './prijzen/types'
+import type { DocumentOpdracht, DocumentResultaat } from './prijzen/document'
+import type { Debiteur } from './wefact'
 import type {
   Entry,
   EntryInput,
@@ -246,6 +248,11 @@ export interface Api {
   // offertes en licenties: prijzen
   prijzenLaden(): Promise<Result<PrijzenView>>
   prijzenOpslaan(tabel: Prijstabel, versie: string): Promise<Result<PrijzenView>>
+  // offertes en licenties: klant en documenten
+  wefactDebiteuren(tekst: string): Promise<Result<Debiteur[]>>
+  wefactDebiteur(id: number): Promise<Result<Debiteur>>
+  documentMaken(opdracht: DocumentOpdracht): Promise<Result<DocumentResultaat>>
+  documentOpenen(pad: string, hoe: 'bestand' | 'map'): Promise<Result>
 
   // pc
   checkRequirements(ids?: string[]): Promise<RequirementStatus[]>

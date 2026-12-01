@@ -27,6 +27,25 @@ export interface Datums {
   geldigTot?: Date
 }
 
+/** Wat het scherm vraagt om een offerte of licentie te maken. */
+export interface DocumentOpdracht {
+  soort: Soort
+  keuze: Keuze
+  klant: Klantgegevens
+  /** jjjj-mm-dd */
+  datum: string
+  ingangsdatum: string
+  geldigTot?: string
+}
+
+export interface DocumentResultaat {
+  docx: string
+  pdf?: string
+  /** Bijv. als de PDF niet gemaakt kon worden; het Word-bestand staat er dan wel. */
+  waarschuwing?: string
+  klantmapNieuw: boolean
+}
+
 export const SJABLOON_MAP = 'Dashboard-sjablonen'
 export const ALGEMENE_OFFERTE = 'algemeen-offerte.docx'
 

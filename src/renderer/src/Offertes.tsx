@@ -4,6 +4,7 @@ import { bereken, euroTekst } from '../../shared/prijzen/bereken'
 import { INSTRUMENTEN, IP_MODULES, PRODUCTEN } from '../../shared/prijzen/catalogus'
 import type { Btw, Keuze, PakketPrijzen, ProductId, ProductPrijzen, Prijstabel, Uitkomst } from '../../shared/prijzen/types'
 import { api } from './api'
+import { KlantEnDocument } from './KlantEnDocument'
 import { Icon } from './ui'
 
 /** Offertes & licenties: rekenhulp op basis van de prijslijsten. */
@@ -51,6 +52,7 @@ export function Offertes() {
           </section>
         </div>
       )}
+      {view && uitkomst && <KlantEnDocument keuze={keuze} uitkomst={uitkomst} />}
     </div>
   )
 }

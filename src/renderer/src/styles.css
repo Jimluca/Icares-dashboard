@@ -381,3 +381,8 @@ tr.inactive-row td:first-child, tr.inactive-row td:nth-child(2) { color: var(--m
 .prijs-rij > span:first-child { font-size: 13.5px; }
 .prijs-groep { border-left: 3px solid var(--primary-soft); padding-left: 12px; }
 .prijs-groep h3 { margin: 10px 0 6px; }
+.offerte-klant { margin-top: 18px; }
+.offerte-datums { grid-template-columns: 1fr 1fr 1fr; }
+.debiteur-lijst { display: flex; flex-direction: column; gap: 4px; max-height: 220px; overflow: auto; }
+.debiteur { display: flex; justify-content: space-between; gap: 10px; text-align: left; border: 1px solid var(--line); background: #fff; border-radius: 8px; padding: 8px 12px; cursor: pointer; }
+.debiteur:hover { border-color: var(--primary); background: var(--primary-soft); }

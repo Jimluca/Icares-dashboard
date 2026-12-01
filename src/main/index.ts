@@ -28,6 +28,9 @@ import { openVault, readVaultFile, VaultError, writeVaultFile, type VaultSession
 import { parseTotp, totpCode } from './vault/totp'
 import * as m365 from './m365/service'
 import { laadPrijzen, slaPrijzenOp } from './prijzen/opslag'
+import { maakDocument } from './documenten/service'
+import { naarPdf } from './documenten/pdf'
+import { WeFact } from './wefact/client'
 import { controleerPrijstabel } from '../shared/prijzen/jaar'
 import { findQrPayloads, parseMigration, toOtpauthUri } from './vault/qr'
 
@@ -109,6 +112,24 @@ function needOffertes(): VaultSession {
   const s = need()
   if (!s.canUseScript('offertes')) throw new Error('Je hebt geen toegang tot offertes en licenties.')
   return s
+}
+
+/** WeFact met de sleutel uit de kluis (vermelding "WeFact API" in een groep waar deze gebruiker bij kan). */
+function wefactVoor(s: VaultSession): WeFact {
+  const sleutel = s.findConfigured(undefined, 'WeFact API')?.password
+  if (!sleutel) throw new Error('Er staat geen WeFact-sleutel in de kluis die jij kunt gebruiken (vermelding "WeFact API"). Vraag de super admin om toegang.')
+  return new WeFact(sleutel)
+}
+
+/** Testmodus: WeFact wijst naar een server op deze pc. Dan worden bestanden niet echt geopend en (desgewenst) geen PDF's gemaakt. */
+const wefactTest = (): boolean => /^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?\//.test(process.env.ICARES_WEFACT_URL ?? '')
+
+function binnenSales(pad: string): string {
+  const root = path.resolve(loadSettings().salesRoot)
+  const p = path.resolve(String(pad))
+  if (!p.toLowerCase().startsWith(root.toLowerCase() + path.sep)) throw new Error('Dit bestand valt buiten de sales-map.')
+  if (!fs.existsSync(p)) throw new Error(`Niet gevonden: ${p}`)
+  return p
 }
 
 let clipTimer: NodeJS.Timeout | null = null
@@ -747,6 +768,32 @@ const handlers: Handlers = {
       slaPrijzenOp(root, tabel, String(versie), s.info().name)
       audit(s.info().name, 'prijzen opgeslagen', 0, `jaren ${tabel.jaren.map((j) => j.jaar).join(', ')}`)
       return laadPrijzen(root)
+    }),
+  wefactDebiteuren: (tekst) =>
+    wrap(async () => {
+      const s = needOffertes()
+      const t = String(tekst ?? '').trim()
+      return t.length < 2 ? [] : wefactVoor(s).zoekDebiteuren(t.slice(0, 100))
+    }),
+  wefactDebiteur: (id) => wrap(async () => wefactVoor(needOffertes()).debiteur(Number(id))),
+  documentMaken: (opdracht) =>
+    wrap(async () => {
+      const s = needOffertes()
+      const root = loadSettings().salesRoot
+      const pdf = wefactTest() && process.env.ICARES_GEEN_PDF === '1' ? async () => ({ ok: false as const, reden: 'testmodus' }) : naarPdf
+      const r = await maakDocument(root, laadPrijzen(root).tabel, opdracht, s.info().name, pdf)
+      audit(s.info().name, `${opdracht.soort} gemaakt`, 0, r.docx)
+      return r
+    }),
+  documentOpenen: (pad, hoe) =>
+    wrap(async () => {
+      needOffertes()
+      const p = binnenSales(pad)
+      const log = process.env.ICARES_OPEN_LOG
+      if (wefactTest() && log) return void fs.appendFileSync(log, `${hoe} ${p}\n`)
+      if (hoe === 'map') return void shell.showItemInFolder(p)
+      const fout = await shell.openPath(p)
+      if (fout) throw new Error(`Openen lukte niet: ${fout}`)
     }),
 
   getSettings: () => settingsView(),

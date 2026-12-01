@@ -45,6 +45,9 @@ describe('klantmap', () => {
   it('bestandsnaam zoals nu gebruikelijk', () => {
     expect(bestandsnaam('licentie', 'IPStandaard', 'Arbotaal', new Date(2026, 11, 1))).toBe('Licentieovk_IPStandaard_Arbotaal_1-12-2026.docx')
     expect(bestandsnaam('offerte', 'IPSolo', 'PIT re-integratie & coaching', new Date(2026, 8, 16))).toBe('Offerte_IPSolo_PIT re-integratie & coaching_16-9-2026.docx')
+    // Een map mag niet op een punt eindigen, een stuk van een bestandsnaam wel
+    expect(bestandsnaam('licentie', 'IPLight', 'Arbotaal B.V.', new Date(2026, 11, 1))).toBe('Licentieovk_IPLight_Arbotaal B.V._1-12-2026.docx')
+    expect(veiligeNaam('Arbotaal B.V.')).toBe('Arbotaal B.V')
   })
 
   it('overschrijft nooit: (2), (3) …', () => {
