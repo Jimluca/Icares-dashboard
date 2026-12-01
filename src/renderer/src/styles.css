@@ -376,3 +376,8 @@ tr.inactive-row td:first-child, tr.inactive-row td:nth-child(2) { color: var(--m
 .field .chips { margin: 0; }
 .chip:disabled { opacity: 0.45; cursor: not-allowed; }
 @media (max-width: 1100px) { .offerte-grid { grid-template-columns: 1fr; } .offerte-overzicht { position: static; } }
+.prijs-velden { display: flex; flex-direction: column; gap: 6px; }
+.prijs-rij { display: grid; grid-template-columns: minmax(220px, 1fr) 140px 160px; gap: 10px; align-items: center; }
+.prijs-rij > span:first-child { font-size: 13.5px; }
+.prijs-groep { border-left: 3px solid var(--primary-soft); padding-left: 12px; }
+.prijs-groep h3 { margin: 10px 0 6px; }

@@ -3,10 +3,11 @@ import { MODULES, type ScriptDef } from '../../shared/scripts'
 import type { Group, Role, SessionInfo, UserSummary } from '../../shared/types'
 import { api, unwrap } from './api'
 import { DbSettings } from './DbSettings'
+import { PrijzenBeheer } from './PrijzenBeheer'
 import { Confirm, Icon, Modal, useAction } from './ui'
 
 export function Admin({ session, onRefresh }: { session: SessionInfo; onRefresh: () => void }) {
-  const [tab, setTab] = useState<'users' | 'groups' | 'db'>('users')
+  const [tab, setTab] = useState<'users' | 'groups' | 'db' | 'prijzen'>('users')
   const [users, setUsers] = useState<UserSummary[]>([])
   const [groups, setGroups] = useState<Group[]>([])
   const [scripts, setScripts] = useState<ScriptDef[]>([])
@@ -42,6 +43,9 @@ export function Admin({ session, onRefresh }: { session: SessionInfo; onRefresh:
         </button>
         <button className={tab === 'db' ? 'on' : ''} onClick={() => setTab('db')}>
           Database-koppeling
+        </button>
+        <button className={tab === 'prijzen' ? 'on' : ''} onClick={() => setTab('prijzen')}>
+          Prijzen
         </button>
         <button
           className="tab-action"
@@ -120,6 +124,7 @@ export function Admin({ session, onRefresh }: { session: SessionInfo; onRefresh:
       {tab === 'groups' && <GroupsTab groups={groups} onChange={() => { void load(); onRefresh() }} />}
 
       {tab === 'db' && <DbSettings />}
+      {tab === 'prijzen' && <PrijzenBeheer />}
 
       {editUser && (
         <UserEditor

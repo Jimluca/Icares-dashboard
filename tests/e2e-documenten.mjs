@@ -34,6 +34,7 @@ const app = await electron.launch({
     ...process.env,
     ICARES_VAULT: path.join(tmp, 'vault.json'),
     ICARES_SETTINGS: path.join(tmp, 'settings.json'),
+    ICARES_USERDATA: path.join(tmp, 'userdata'),
     ICARES_GRAPH_URL: graph.url,
     ICARES_M365_CACHE: path.join(tmp, 'm365-cache.bin'),
     ICARES_PHOTO_CACHE: path.join(tmp, 'fotos'),

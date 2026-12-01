@@ -84,6 +84,29 @@ try {
   await kies('Jaar', '2027')
   await kies('Product', 'quest')
   ok('Quest 2027: nog geen prijs', (await main.innerText()).includes('Voor 2027 is nog geen prijs voor Icares Quest ingevuld.'))
+
+  // Beheer > Prijzen: Quest overnemen in 2027, nieuw jaar 2028 (+3%), opslaan in het gedeelde bestand
+  await page.locator('nav').getByRole('button', { name: 'Beheer' }).click()
+  await main.locator('.tabs').getByRole('button', { name: 'Prijzen' }).click()
+  await kies('Jaar', '2027')
+  await main.locator('.notice-warn', { hasText: 'Icares Quest' }).getByRole('button', { name: 'Overnemen uit 2026' }).first().click()
+  ok('Quest overgenomen in 2027', await main.getByRole('heading', { name: 'Icares Quest', exact: true }).isVisible())
+  await main.getByRole('button', { name: 'Nieuw jaar…' }).click()
+  await page.getByRole('button', { name: 'Jaar maken' }).click()
+  const basis2028 = await main.locator('section', { has: page.getByRole('heading', { name: 'Icares Professional Standaard', exact: true }) }).getByLabel('Basispakket (euro)').inputValue()
+  ok('2028: IP Standaard Basis 2200 + 3% = 2266', basis2028 === '2266', basis2028)
+  await page.screenshot({ path: path.join(shots, 'offertes-prijzenbeheer.png') })
+  await main.getByRole('button', { name: 'Opslaan' }).click()
+  await main.getByText(/Laatst bijgewerkt/).waitFor()
+  const bestand = path.join(sales, '02 Prijslijsten', 'dashboard-prijzen.json')
+  ok('gedeeld bestand geschreven', fs.existsSync(bestand) && JSON.parse(fs.readFileSync(bestand, 'utf8')).jaren.some((j) => j.jaar === 2028))
+
+  await page.locator('nav').getByRole('button', { name: 'Offertes & licenties' }).click()
+  await main.getByText(/Prijzen: gedeeld bestand/).waitFor()
+  await kies('Jaar', '2027')
+  await kies('Product', 'quest')
+  await main.getByLabel('Aantal leerlingen').fill('30')
+  ok('Quest 2027 rekent nu met de overgenomen prijs', (await totaal()).includes('€ 400,00'))
 } catch (e) {
   fails++
   console.log('Afgebroken:', e.message.split('\n')[0])
