@@ -127,6 +127,46 @@ export function snippetParts(summary: string | undefined): SnippetPart[] | undef
   return clean.length ? clean : undefined
 }
 
+/**
+ * Het parentReference.path van een zoekresultaat, afgeleid uit zijn webadres
+ * ("…/Shared Documents/Offertes/x.docx" → "/drives/{id}/root:/Offertes"). Zo is geen extra aanvraag nodig.
+ * Undefined als het adres niet in de bibliotheek ligt (bijv. een Office-link via _layouts).
+ */
+export function parentPathFromWebUrl(webUrl: string | undefined, library: Library): string | undefined {
+  if (!webUrl || !library.webUrl || /[?#]|\/_layouts\//i.test(webUrl)) return undefined
+  const base = safeDecode(library.webUrl).replace(/\/+$/, '')
+  const full = safeDecode(webUrl)
+  if (!full.toLowerCase().startsWith(`${base.toLowerCase()}/`)) return undefined
+  const segments = full.slice(base.length + 1).split('/').filter(Boolean)
+  if (!segments.length) return undefined
+  segments.pop() // het bestand zelf
+  return `/drives/${library.id}/root:${segments.map((s) => `/${encodeURIComponent(s)}`).join('')}`
+}
+
+/**
+ * Een zoekresultaat dat zonder extra aanvraag compleet is: een bestand (met extensie) waarvan de map
+ * uit het webadres volgt. Null als we het item toch moeten ophalen.
+ */
+export function completeFromHit(hit: GraphDriveItem, library: Library): GraphDriveItem | null {
+  if (hit.folder || !hit.name || !/\.[a-z0-9]{1,5}$/i.test(hit.name)) return null
+  const parentPath = parentPathFromWebUrl(hit.webUrl, library)
+  if (!parentPath) return null
+  return { ...hit, file: hit.file ?? {}, parentReference: { ...hit.parentReference, driveId: library.id, path: parentPath } }
+}
+
+/**
+ * Laat het laatste woord ook als begin van een woord tellen ("offe" → "offe*"), zodat zoeken tijdens het typen
+ * al resultaten geeft, in de naam én in de tekst. Niet bij citaten, operatoren of eigen KQL.
+ */
+export function withPrefix(text: string): string {
+  if (!text || text.includes('"')) return text
+  const words = text.split(' ')
+  const last = words[words.length - 1]
+  if (last.length < 2 || /[*:]/.test(last) || /^(AND|OR|NOT|NEAR)$/.test(last)) return text
+  words[words.length - 1] = `${last}*`
+  return words.join(' ')
+}
+
 /** Zoektekst die geen KQL-syntaxfouten kan veroorzaken. */
 export function cleanSearchText(text: string): string {
   return text.replace(/[()]/g, ' ').replace(/\s+/g, ' ').trim()
@@ -152,7 +192,7 @@ export function buildSearchRequest(query: DocSearchQuery, libraries: Library[], 
     requests: [
       {
         entityTypes: ['driveItem'],
-        query: { queryString: buildQueryString(cleanSearchText(query.text), chosen, query.kinds) },
+        query: { queryString: buildQueryString(withPrefix(cleanSearchText(query.text)), chosen, query.kinds) },
         from: 0,
         size: options.size ?? 25,
         ...(options.newestFirst ? { sortProperties: [{ name: 'lastModifiedDateTime', isDescending: true }] } : {})

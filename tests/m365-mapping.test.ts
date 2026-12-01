@@ -5,15 +5,18 @@ import {
   buildQueryString,
   buildSearchRequest,
   cleanSearchText,
+  completeFromHit,
   fileKind,
   folderSegments,
   localPathFor,
+  parentPathFromWebUrl,
   parseResourceId,
   snippetParts,
   sortForBrowsing,
   teamsChatUrl,
   toColleague,
-  toDocItem
+  toDocItem,
+  withPrefix
 } from '../src/main/m365/mapping'
 
 const MT: Library = {
@@ -85,6 +88,36 @@ describe('zoeken', () => {
     expect(buildQueryString('offerte', [MT, COMPANY], [])).toBe('offerte (path:"https://icaresbv.sharepoint.com/sites/MT" OR path:"https://icaresbv.sharepoint.com/sites/Company")')
     expect(buildQueryString('offerte', [MT], ['pdf'])).toBe('offerte (path:"https://icaresbv.sharepoint.com/sites/MT") (filetype:pdf)')
     expect(buildQueryString('', [MT], [])).toBe('IsDocument:true (path:"https://icaresbv.sharepoint.com/sites/MT")')
+  })
+
+  it('laat het laatste woord ook als begin van een woord tellen (zoeken tijdens het typen)', () => {
+    expect(withPrefix('offe')).toBe('offe*')
+    expect(withPrefix('summa offe')).toBe('summa offe*')
+    expect(withPrefix('o')).toBe('o')
+    expect(withPrefix('"notulen mt"')).toBe('"notulen mt"')
+    expect(withPrefix('offerte OR')).toBe('offerte OR')
+    expect(withPrefix('filetype:pdf')).toBe('filetype:pdf')
+    expect(withPrefix('')).toBe('')
+    expect(buildSearchRequest({ text: 'offe', libraries: [], kinds: [] }, [MT]).requests[0].query.queryString).toMatch(/^offe\* \(path:/)
+  })
+
+  it('leidt de map van een zoekresultaat af uit het webadres', () => {
+    expect(parentPathFromWebUrl('https://icaresbv.sharepoint.com/sites/MT/Shared Documents/Notulen/2026/Notulen.docx', MT)).toBe('/drives/b!mt/root:/Notulen/2026')
+    expect(parentPathFromWebUrl('https://icaresbv.sharepoint.com/sites/MT/Shared%20Documents/Notulen%20MT/x.docx', MT)).toBe('/drives/b!mt/root:/Notulen%20MT')
+    expect(parentPathFromWebUrl('https://icaresbv.sharepoint.com/sites/mt/shared documents/Plan.xlsx', MT)).toBe('/drives/b!mt/root:')
+    expect(folderSegments(parentPathFromWebUrl('https://icaresbv.sharepoint.com/sites/MT/Shared Documents/Notulen MT/x.docx', MT))).toEqual(['Notulen MT'])
+    // Office-links, andere bibliotheken en ontbrekende adressen: niet afleiden
+    expect(parentPathFromWebUrl('https://icaresbv.sharepoint.com/sites/MT/_layouts/15/Doc.aspx?sourcedoc=%7B1%7D&file=x.docx', MT)).toBeUndefined()
+    expect(parentPathFromWebUrl('https://icaresbv.sharepoint.com/sites/Company/Shared Documents/x.docx', MT)).toBeUndefined()
+    expect(parentPathFromWebUrl(undefined, MT)).toBeUndefined()
+  })
+
+  it('maakt een zoekresultaat alleen zonder extra aanvraag compleet als dat zeker kan', () => {
+    const hit = { id: 'i1', name: 'Notulen.docx', webUrl: 'https://icaresbv.sharepoint.com/sites/MT/Shared Documents/Notulen/Notulen.docx', parentReference: { driveId: 'b!mt' } }
+    expect(toDocItem(completeFromHit(hit, MT)!, MT)).toMatchObject({ location: 'MT › Notulen', kind: 'word', isFolder: false })
+    expect(completeFromHit({ ...hit, name: 'Notulen' }, MT)).toBeNull() // misschien een map
+    expect(completeFromHit({ ...hit, folder: {} }, MT)).toBeNull()
+    expect(completeFromHit({ ...hit, webUrl: undefined }, MT)).toBeNull()
   })
 
   it('haalt haakjes weg zodat de zoekopdracht niet stukgaat', () => {

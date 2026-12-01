@@ -84,6 +84,12 @@ export interface Colleague {
 
 export type ContactWay = 'mail' | 'call' | 'chat'
 
+/**
+ * De app-registratie "Icares Dashboard" in Microsoft Entra (tenant Icares B.V.), ingesteld door de systeembeheerder.
+ * Geen geheimen: zo hoeven medewerkers alleen op "Koppelen" te klikken. Op Deze pc kan de beheerder ze overschrijven.
+ */
+export const ICARES_M365 = { clientId: '32e7d4d1-9397-430b-a0aa-f6b05a2978b9', tenantId: '33d45383-ec09-45a7-8752-8b0bf9cd7719' } as const
+
 /** De melding als de koppeling verlopen of ingetrokken is; het scherm toont dan de koppelknop. */
 export const RECONNECT_MESSAGE = 'Je koppeling met Microsoft 365 is verlopen. Koppel opnieuw.'
 export const NOT_CONFIGURED_MESSAGE = 'Microsoft 365 is nog niet ingesteld. De beheerder vult de koppeling in bij Deze pc.'

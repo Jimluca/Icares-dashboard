@@ -19,7 +19,7 @@ De tijdelijke inlogwachtwoorden staan in `dev-credentials.local.txt`. Die worden
 | | Plek |
 |---|---|
 | Kluis (versleuteld) | `%APPDATA%\IcaresDashboard\vault.json`, met de vorige versie als `vault.json.bak` |
-| Instellingen per pc | `%APPDATA%\IcaresDashboard\settings.json` (ook de Microsoft 365-ID's, bibliotheken en vastgepinde bestanden) |
+| Instellingen per pc | `%APPDATA%\IcaresDashboard\settings.json` (ook de Microsoft 365-ID's, bibliotheken en favorieten) |
 | Microsoft 365-koppeling (versleuteld met Windows) | `%APPDATA%\IcaresDashboard\m365-cache.bin` |
 | Foto's van collega's (7 dagen) | `%LOCALAPPDATA%\IcaresDashboard\fotos` |
 | Scripts | SharePoint `MT - Documents\Scripts`, standaard `%USERPROFILE%\Icares B.V\MT - Documents\Scripts` |
@@ -46,13 +46,15 @@ De tijdelijke inlogwachtwoorden staan in `dev-credentials.local.txt`. Die worden
 
 ## Documenten en Wie is wie (Microsoft 365)
 
-- **Documenten** zoekt in naam én inhoud van de bestanden in de SharePoint-sites **Company**, **MT** en **Personeel**, laat de mappen zien, en toont *Mijn recente bestanden*, *Pas gewijzigd in de mappen* en vastgepinde bestanden. Staat een bestand gesynchroniseerd op de pc (`%USERPROFILE%\Icares B.V\…`), dan opent het in Word/Excel; anders in de browser.
+- **Documenten** zoekt in naam én inhoud van de bestanden in de SharePoint-sites **Company**, **MT** en **Personeel**, laat de mappen zien, en toont *Mijn recente bestanden*, *Pas gewijzigd in de mappen* en de map **Favorieten** (documenten met een ster). Zoeken werkt al tijdens het typen: het laatste woord telt ook als begin van een woord ("offe" vindt "offerte"); resultaten die alleen in de tekst staan krijgen het label *in de tekst*. Staat een bestand gesynchroniseerd op de pc (`%USERPROFILE%\Icares B.V\…`), dan opent het in Word/Excel; anders in de browser.
 - **Wie is wie** toont alle collega's uit Microsoft 365 met functie, afdeling en foto, met mailen, bellen en Teams-chat.
 - Iedereen ziet alleen wat hij of zij in SharePoint ook mag zien. Het dashboard heeft alleen **leesrechten**.
 - Elke medewerker koppelt één keer met zijn werkaccount (knop op de pagina); dat gebeurt in de eigen browser, het dashboard ziet het Microsoft-wachtwoord nooit.
 - Extra sites (bijv. Directie) voeg je toe bij **Deze pc → Microsoft 365**.
 
 ### Eenmalig instellen in Microsoft Entra (beheerder)
+
+Dit is gedaan: de ID's van de registratie staan als standaard in `src/shared/m365.ts` (`ICARES_M365`), dus medewerkers hoeven alleen op **Koppelen** te klikken. Het stappenplan hieronder is voor als de registratie ooit opnieuw moet.
 
 1. **entra.microsoft.com → Applicaties → App-registraties → Nieuwe registratie**
    - Naam: `Icares Dashboard`
@@ -62,7 +64,7 @@ De tijdelijke inlogwachtwoorden staan in `dev-credentials.local.txt`. Die worden
 3. **Verificatie** → *Openbare clientstromen toestaan* → **Ja**.
 4. **API-machtigingen → Een machtiging toevoegen → Microsoft Graph → Gedelegeerde machtigingen**: `Files.Read.All`, `Sites.Read.All`, `User.Read.All`, `offline_access` (`User.Read` staat er al).
 5. **Beheerderstoestemming verlenen voor Icares B.V.**
-6. Vul de twee ID's in het dashboard in bij **Deze pc → Microsoft 365**. Er is geen clientgeheim nodig.
+6. Zet de twee ID's in `ICARES_M365` in `src/shared/m365.ts` (of vul ze per pc in bij **Deze pc → Microsoft 365**). Er is geen clientgeheim nodig.
 
 ## Administratie
 

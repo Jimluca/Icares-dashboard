@@ -1,7 +1,7 @@
 // Instellingen per pc (geen geheimen).
 import fs from 'node:fs'
 import path from 'node:path'
-import type { DocItem, Library } from '../shared/m365'
+import { ICARES_M365, type DocItem, type Library } from '../shared/m365'
 import { defaultScriptsRoot, settingsPath } from './paths'
 import { defaultAdminRoot } from './administratie'
 
@@ -11,7 +11,7 @@ export interface M365Settings {
   tenantId: string
   /** Gevonden SharePoint-bibliotheken (Company, MT, Personeel, eventueel meer) */
   libraries: Library[]
-  /** Vastgepinde bestanden per Microsoft-account */
+  /** Favorieten per Microsoft-account (heet hier nog "pinned") */
   pinned: Record<string, DocItem[]>
 }
 
@@ -42,7 +42,7 @@ export function defaultSettings(): Settings {
       database: 'icares'
     },
     knownHosts: {},
-    m365: { clientId: '', tenantId: '', libraries: [], pinned: {} }
+    m365: { clientId: ICARES_M365.clientId, tenantId: ICARES_M365.tenantId, libraries: [], pinned: {} }
   }
 }
 
@@ -55,7 +55,15 @@ export function loadSettings(): Settings {
       ...s,
       tunnel: { ...d.tunnel, ...(s.tunnel ?? {}) },
       knownHosts: { ...(s.knownHosts ?? {}) },
-      m365: { ...d.m365, ...(s.m365 ?? {}), libraries: s.m365?.libraries ?? [], pinned: s.m365?.pinned ?? {} }
+      m365: {
+        ...d.m365,
+        ...(s.m365 ?? {}),
+        // Leeg opgeslagen (versie 0.4.0) = de standaard-ID's van Icares
+        clientId: s.m365?.clientId || d.m365.clientId,
+        tenantId: s.m365?.tenantId || d.m365.tenantId,
+        libraries: s.m365?.libraries ?? [],
+        pinned: s.m365?.pinned ?? {}
+      }
     }
   } catch {
     return d

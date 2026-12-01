@@ -52,7 +52,7 @@ export function M365Settings() {
       <h2 className="section-title">Microsoft 365</h2>
       <div className="card stack">
         <p className="muted small">
-          Voor Documenten en Wie is wie. De twee ID's staan in Microsoft Entra bij de app-registratie "Icares Dashboard" (Overzicht). Het zijn geen geheimen; het stappenplan staat in de README.
+          Voor Documenten en Wie is wie. De ID's van de app-registratie "Icares Dashboard" in Microsoft Entra staan al ingevuld; pas ze alleen aan als de beheerder een nieuwe registratie maakt. Het zijn geen geheimen.
         </p>
         <div className="grid-form">
           <label className="field">

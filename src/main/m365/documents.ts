@@ -4,12 +4,12 @@ import path from 'node:path'
 import type { DocItem, DocRef, DocSearchQuery, Library } from '../../shared/m365'
 import type { GraphClient } from './graph'
 import { localLibraryRoot } from './libraries'
-import { buildSearchRequest, folderSegments, parseResourceId, searchHits, snippetParts, sortForBrowsing, toDocItem, type GraphDriveItem } from './mapping'
+import { buildSearchRequest, completeFromHit, folderSegments, parseResourceId, searchHits, snippetParts, sortForBrowsing, toDocItem, type GraphDriveItem } from './mapping'
 
 const ITEM_FIELDS = 'id,name,webUrl,lastModifiedDateTime,lastModifiedBy,parentReference,file,folder'
 const LIST_LIMIT = 10
 
-const key = (r: DocRef): string => `${r.driveId}/${r.itemId}`
+export const key = (r: DocRef): string => `${r.driveId}/${r.itemId}`
 
 function libraryFor(libraries: Library[], driveId: string): Library {
   const lib = libraries.find((l) => l.id === driveId)
@@ -17,21 +17,43 @@ function libraryFor(libraries: Library[], driveId: string): Library {
   return lib
 }
 
-/** Haalt items in groepjes van 20 op via /$batch, zodat we het pad en de wijziginfo hebben. */
-export async function fetchItems(graph: GraphClient, refs: DocRef[]): Promise<Map<string, GraphDriveItem>> {
+/**
+ * Haalt items in groepjes van 20 op via /$batch (de groepjes tegelijk), zodat we het pad en de wijziginfo hebben.
+ * Items die niet meer bestaan (404) komen in `missing`.
+ */
+export async function fetchItems(graph: GraphClient, refs: DocRef[], missing?: Set<string>): Promise<Map<string, GraphDriveItem>> {
   const out = new Map<string, GraphDriveItem>()
   const unique = [...new Map(refs.map((r) => [key(r), r])).values()]
-  for (let i = 0; i < unique.length; i += 20) {
-    const chunk = unique.slice(i, i + 20)
-    const r = await graph.post<{ responses?: { id: string; status: number; body?: GraphDriveItem }[] }>('/$batch', {
-      requests: chunk.map((ref, n) => ({ id: String(n), method: 'GET', url: `/drives/${ref.driveId}/items/${ref.itemId}?$select=${ITEM_FIELDS}` }))
+  const chunks: DocRef[][] = []
+  for (let i = 0; i < unique.length; i += 20) chunks.push(unique.slice(i, i + 20))
+  await Promise.all(
+    chunks.map(async (chunk) => {
+      const r = await graph.post<{ responses?: { id: string; status: number; body?: GraphDriveItem }[] }>('/$batch', {
+        requests: chunk.map((ref, n) => ({ id: String(n), method: 'GET', url: `/drives/${ref.driveId}/items/${ref.itemId}?$select=${ITEM_FIELDS}` }))
+      })
+      for (const res of r.responses ?? []) {
+        const ref = chunk[Number(res.id)]
+        if (ref && res.status >= 200 && res.status < 300 && res.body) out.set(key(ref), res.body)
+        else if (ref && res.status === 404) missing?.add(key(ref))
+      }
     })
-    for (const res of r.responses ?? []) {
-      const ref = chunk[Number(res.id)]
-      if (ref && res.status >= 200 && res.status < 300 && res.body) out.set(key(ref), res.body)
-    }
-  }
+  )
   return out
+}
+
+/** Zoekresultaten compleet maken: meestal volgt alles uit het resultaat zelf, alleen de rest via /$batch. */
+async function completeHits<T extends DocRef & { lib: Library; resource: GraphDriveItem }>(
+  graph: GraphClient,
+  matched: T[]
+): Promise<{ item: (m: T) => GraphDriveItem; fetched: number }> {
+  const direct = new Map<string, GraphDriveItem>()
+  for (const m of matched) {
+    const item = completeFromHit(m.resource, m.lib)
+    if (item) direct.set(key(m), item)
+  }
+  const rest = matched.filter((m) => !direct.has(key(m)))
+  const full = rest.length ? await fetchItems(graph, rest) : new Map<string, GraphDriveItem>()
+  return { item: (m) => direct.get(key(m)) ?? full.get(key(m)) ?? m.resource, fetched: rest.length }
 }
 
 function hitToItem(hit: GraphDriveItem, libraries: Library[]): (DocRef & { lib: Library }) | null {
@@ -40,15 +62,22 @@ function hitToItem(hit: GraphDriveItem, libraries: Library[]): (DocRef & { lib: 
   return lib ? { driveId: lib.id, itemId: hit.id, lib } : null
 }
 
-export async function search(graph: GraphClient, libraries: Library[], query: DocSearchQuery): Promise<DocItem[]> {
+export interface SearchStats {
+  hits: number
+  /** Hoeveel resultaten nog via /$batch moesten */
+  fetched: number
+}
+
+export async function search(graph: GraphClient, libraries: Library[], query: DocSearchQuery, stats?: SearchStats): Promise<DocItem[]> {
   if (!query.text.trim() || !libraries.length) return []
   const hits = searchHits(await graph.post('/search/query', buildSearchRequest(query, libraries)))
   const matched = hits.flatMap((h) => {
     const m = hitToItem(h.resource, libraries)
-    return m ? [{ ...m, hit: h }] : []
+    return m ? [{ ...m, resource: h.resource, summary: h.summary }] : []
   })
-  const full = await fetchItems(graph, matched)
-  return matched.map((m) => ({ ...toDocItem(full.get(key(m)) ?? m.hit.resource, m.lib), snippet: snippetParts(m.hit.summary) }))
+  const { item, fetched } = await completeHits(graph, matched)
+  if (stats) Object.assign(stats, { hits: matched.length, fetched })
+  return matched.map((m) => ({ ...toDocItem(item(m), m.lib), snippet: snippetParts(m.summary) }))
 }
 
 export async function changed(graph: GraphClient, libraries: Library[]): Promise<DocItem[]> {
@@ -58,11 +87,11 @@ export async function changed(graph: GraphClient, libraries: Library[]): Promise
     .filter((h) => !h.resource.folder)
     .flatMap((h) => {
       const m = hitToItem(h.resource, libraries)
-      return m ? [m] : []
+      return m ? [{ ...m, resource: h.resource }] : []
     })
     .slice(0, LIST_LIMIT)
-  const full = await fetchItems(graph, matched)
-  return matched.map((m) => toDocItem(full.get(key(m)) ?? { id: m.itemId }, m.lib)).filter((d) => d.name)
+  const { item } = await completeHits(graph, matched)
+  return matched.map((m) => toDocItem(item(m), m.lib)).filter((d) => d.name && !d.isFolder)
 }
 
 interface InsightUsed {

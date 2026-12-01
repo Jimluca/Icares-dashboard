@@ -21,24 +21,56 @@ interface GraphDrive {
   webUrl: string
 }
 
-/** Zoekt sites op naam en geeft hun documentenbibliotheek. Sites zonder toegang vallen weg. */
+/**
+ * De vaste adressen van de sites bij Icares (naam op de site ≠ adres, bijv. Company = /sites/companysharepoint).
+ * Rechtstreeks opvragen werkt ook als de zoekindex van Microsoft een site (nog) niet vindt.
+ */
+export const KNOWN_SITES: Record<string, string> = {
+  company: 'icaresbvehv.sharepoint.com:/sites/companysharepoint',
+  mt: 'icaresbvehv.sharepoint.com:/sites/mtsharepoint',
+  personeel: 'icaresbvehv.sharepoint.com:/sites/personeelsharepoint',
+  directie: 'icaresbvehv.sharepoint.com:/sites/directiesharepoint'
+}
+
+const SITE_FIELDS = '$select=id,displayName,name,webUrl'
+
+const noAccess = (e: unknown): boolean => e instanceof GraphError && (e.code === 'forbidden' || e.code === 'notfound')
+
+async function knownSite(graph: GraphClient, wanted: string): Promise<GraphSite | null> {
+  const address = KNOWN_SITES[wanted]
+  if (!address) return null
+  try {
+    return await graph.get<GraphSite>(`/sites/${address}?${SITE_FIELDS}`)
+  } catch (e) {
+    if (noAccess(e)) return null
+    throw e
+  }
+}
+
+async function searchSite(graph: GraphClient, name: string, wanted: string): Promise<GraphSite | null> {
+  const r = await graph.get<{ value?: GraphSite[] }>(`/sites?search=${encodeURIComponent(name)}&${SITE_FIELDS}`)
+  const sites = r.value ?? []
+  return (
+    sites.find((s) => (s.displayName ?? s.name ?? '').toLowerCase() === wanted) ??
+    sites.find((s) => s.webUrl.toLowerCase().replace(/\/$/, '').endsWith(`/sites/${wanted}`)) ??
+    null
+  )
+}
+
+/** Zoekt sites (eerst op hun vaste adres, anders op naam) en geeft hun documentenbibliotheek. Sites zonder toegang vallen weg. */
 export async function discoverLibraries(graph: GraphClient, names: string[]): Promise<Library[]> {
   const found: Library[] = []
   for (const name of names) {
     const wanted = name.trim().toLowerCase()
     if (!wanted) continue
-    const r = await graph.get<{ value?: GraphSite[] }>(`/sites?search=${encodeURIComponent(name.trim())}&$select=id,displayName,name,webUrl`)
-    const sites = r.value ?? []
-    const site =
-      sites.find((s) => (s.displayName ?? s.name ?? '').toLowerCase() === wanted) ??
-      sites.find((s) => s.webUrl.toLowerCase().replace(/\/$/, '').endsWith(`/sites/${wanted}`))
+    const site = (await knownSite(graph, wanted)) ?? (await searchSite(graph, name.trim(), wanted))
     if (!site) continue
     try {
       const drive = await graph.get<GraphDrive>(`/sites/${site.id}/drive?$select=id,name,webUrl`)
       const title = site.displayName ?? site.name ?? name.trim()
       found.push({ id: drive.id, name: title, siteUrl: site.webUrl.replace(/\/$/, ''), webUrl: drive.webUrl, localFolder: `${title} - ${drive.name}` })
     } catch (e) {
-      if (e instanceof GraphError && (e.code === 'forbidden' || e.code === 'notfound')) continue
+      if (noAccess(e)) continue
       throw e
     }
   }

@@ -58,8 +58,8 @@ try {
 
   // Koppelen
   await main.getByRole('button', { name: 'Koppelen met Microsoft 365' }).click()
-  await main.locator('.lib-tile').first().waitFor({ timeout: 15000 })
-  const tiles = await main.locator('.lib-name').allInnerTexts()
+  await main.locator('.lib-tile:not(.fav-tile)').first().waitFor({ timeout: 15000 })
+  const tiles = await main.locator('.lib-tile:not(.fav-tile) .lib-name').allInnerTexts()
   ok('mappen Company en MT zichtbaar', tiles.includes('Company') && tiles.includes('MT'), tiles.join(', '))
   ok('Personeel verborgen (geen toegang)', !tiles.includes('Personeel'))
   ok('zijbalk toont het gekoppelde account', (await page.locator('.m365-foot').innerText()).includes('medewerker@icares.test'))
@@ -72,12 +72,32 @@ try {
   ok('pas gewijzigd: nieuwste eerst', changedText.indexOf('Notulen MT 28-11.docx') < changedText.indexOf('Offerte Summa College.docx'), changedText.replace(/\n/g, ' | '))
   await page.screenshot({ path: path.join(shots, 'documenten-start.png') })
 
-  // Zoeken
-  await main.getByLabel('Zoek in documenten').fill('offerte')
-  await main.locator('mark', { hasText: 'offerte' }).first().waitFor({ timeout: 10000 })
+  ok('tegel Favorieten staat vooraan', (await main.locator('.lib-tile').first().innerText()).includes('Favorieten'))
+
+  // Zoeken tijdens het typen: "offe" vindt al "Offerte", zonder extra /$batch-aanvraag
+  const batchesBefore = graph.requests.filter((r) => r.includes('$batch')).length
+  await main.getByLabel('Zoek in documenten').fill('offe')
+  await main.locator('mark', { hasText: 'Offerte' }).first().waitFor({ timeout: 10000 })
   const result = main.locator('.doc-row', { hasText: 'Offerte Summa College.docx' })
-  ok('zoeken: resultaat met plek uit /$batch', (await result.innerText()).includes('Company › Offertes'))
+  ok('zoeken: begin van een woord vindt het al', (await result.count()) === 1)
+  ok('zoeken: plek uit het webadres', (await result.innerText()).includes('Company › Offertes'), await result.innerText())
+  ok('zoeken: geen extra /$batch nodig', graph.requests.filter((r) => r.includes('$batch')).length === batchesBefore)
+
+  // Zoeken in de tekst van documenten
+  await main.getByLabel('Zoek in documenten').fill('schooljaar')
+  await main.locator('mark', { hasText: 'schooljaar' }).first().waitFor({ timeout: 10000 })
+  const inText = main.locator('.doc-row', { hasText: 'Offerte Summa College.docx' })
+  ok('zoeken in de tekst: gevonden en zo gelabeld', (await inText.innerText()).includes('in de tekst'), (await inText.innerText()).replace(/\n/g, ' | '))
   await page.screenshot({ path: path.join(shots, 'documenten-zoeken.png') })
+
+  // Een resultaat zonder webadres wordt alsnog compleet via /$batch
+  await main.getByLabel('Zoek in documenten').fill('notulen')
+  await main.locator('.doc-row', { hasText: 'Notulen MT 28-11.docx' }).waitFor({ timeout: 10000 })
+  ok('zoeken: plek via /$batch als het webadres ontbreekt', (await main.locator('.doc-row', { hasText: 'Notulen MT 28-11.docx' }).innerText()).includes('MT › Notulen'))
+
+  // Terug naar "offerte" om te openen
+  await main.getByLabel('Zoek in documenten').fill('offerte')
+  await main.locator('.doc-row', { hasText: 'Offerte Summa College.docx' }).waitFor({ timeout: 10000 })
 
   // Openen: Company staat niet op deze pc → browser
   await result.locator('.doc-main').click()
@@ -104,12 +124,42 @@ try {
   await page.waitForTimeout(500)
   ok('gesynchroniseerd: opent lokaal in Word', opened().some((l) => l.startsWith('lokaal ') && l.endsWith(path.join('MT - Documents', 'Notulen', 'Notulen MT 28-11.docx'))), opened().join(' | '))
 
-  // Vastpinnen
-  await main.locator('.doc-row', { hasText: 'Notulen MT 28-11.docx' }).getByRole('button', { name: /vastpinnen/ }).click()
-  await main.locator('.doc-row', { hasText: 'Notulen MT 28-11.docx' }).getByRole('button', { name: /losmaken/ }).waitFor()
+  // Vorige: één stap terug, ook met Alt+←
+  await main.getByRole('button', { name: 'Vorige' }).click()
+  await main.locator('.doc-row', { hasText: 'Planning Q1.xlsx' }).waitFor()
+  ok('Vorige: terug van Notulen naar MT', (await main.locator('.crumbs').innerText()).replace(/\s+/g, ' ').trim() === 'Documenten › MT', await main.locator('.crumbs').innerText())
+  await main.locator('.doc-row', { hasText: 'Notulen' }).first().locator('.doc-main').click()
+  await main.locator('.doc-row', { hasText: 'Notulen MT 28-11.docx' }).waitFor()
+  await page.keyboard.press('Alt+ArrowLeft')
+  await main.locator('.doc-row', { hasText: 'Planning Q1.xlsx' }).waitFor()
+  ok('Alt+← gaat ook terug', (await main.locator('.crumbs').innerText()).replace(/\s+/g, ' ').trim() === 'Documenten › MT')
+  await main.locator('.doc-row', { hasText: 'Notulen' }).first().locator('.doc-main').click()
+  await main.locator('.doc-row', { hasText: 'Notulen MT 28-11.docx' }).waitFor()
+  await page.screenshot({ path: path.join(shots, 'documenten-vorige.png') })
+
+  // Favorieten
+  await main.locator('.doc-row', { hasText: 'Notulen MT 28-11.docx' }).getByRole('button', { name: /aan favorieten toevoegen/ }).click()
+  await main.locator('.doc-row', { hasText: 'Notulen MT 28-11.docx' }).getByRole('button', { name: /uit favorieten halen/ }).waitFor()
   await main.getByRole('button', { name: 'Documenten' }).click()
-  await main.getByRole('heading', { name: 'Vastgepind' }).waitFor()
-  ok('vastgepind bovenaan', (await main.locator('.doc-list').first().innerText()).includes('Notulen MT 28-11.docx'))
+  const favTile = main.locator('.fav-tile')
+  await favTile.waitFor()
+  ok('tegel Favorieten telt 1 document', (await favTile.innerText()).includes('1 document'), (await favTile.innerText()).replace(/\n/g, ' | '))
+  await page.screenshot({ path: path.join(shots, 'documenten-favorieten-tegel.png') })
+  await favTile.click()
+  await main.locator('.crumbs', { hasText: 'Favorieten' }).waitFor()
+  ok('map Favorieten toont het document', (await main.locator('.doc-list').innerText()).includes('Notulen MT 28-11.docx'))
+  await page.screenshot({ path: path.join(shots, 'documenten-favorieten.png') })
+  await main.locator('.doc-row', { hasText: 'Notulen MT 28-11.docx' }).locator('.doc-main').click()
+  await page.waitForTimeout(500)
+  ok('openen vanuit Favorieten', opened().filter((l) => l.endsWith('Notulen MT 28-11.docx')).length === 2, opened().join(' | '))
+  await main.locator('.doc-row', { hasText: 'Notulen MT 28-11.docx' }).getByRole('button', { name: /uit favorieten halen/ }).click()
+  await main.getByText('Nog geen favorieten').waitFor()
+  ok('uit favorieten halen', true)
+  // De terugknop van de muis: van Favorieten terug naar het overzicht
+  await page.evaluate(() => window.dispatchEvent(new MouseEvent('mouseup', { button: 3 })))
+  await main.locator('.fav-tile').waitFor()
+  ok('terugknop van de muis gaat terug', !(await main.getByRole('button', { name: 'Vorige' }).count()))
+  ok('tegel Favorieten weer leeg', (await main.locator('.fav-tile').innerText()).includes('Nog leeg'))
 
   // Wie is wie
   await page.locator('nav').getByRole('button', { name: 'Wie is wie' }).click()

@@ -1,6 +1,6 @@
 // Alles wat de schermen over Microsoft 365 kunnen vragen. Elke aanroep komt via index.ts, ná need().
 import fs from 'node:fs'
-import { shell } from 'electron'
+import { app, shell } from 'electron'
 import type { Colleague, ContactWay, DocItem, DocRef, DocSearchQuery, Library, M365Status } from '../../shared/m365'
 import { loadSettings, updateM365 } from '../settings'
 import * as auth from './auth'
@@ -8,10 +8,10 @@ import { colleaguePhoto, forgetColleagues, listColleagues } from './colleagues'
 import * as docs from './documents'
 import { createGraph, isTestMode, type GraphClient } from './graph'
 import { accessibleLibraries, DEFAULT_SITES, discoverLibraries, forgetAccess, mergeLibraries } from './libraries'
-import { teamsChatUrl, toDocItem } from './mapping'
+import { teamsChatUrl, toDocItem, type GraphDriveItem } from './mapping'
 
 const GUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
-const MAX_PINNED = 20
+const MAX_PINNED = 200
 
 function config(): auth.M365Config {
   const m = loadSettings().m365
@@ -63,6 +63,7 @@ export async function configure(clientId: string, tenantId: string): Promise<M36
     auth.resetClient()
     forgetAccess()
     forgetColleagues()
+    forgetSearches()
     updateM365((m) => ({ ...m, clientId: c, tenantId: t, libraries: [] }))
   }
   return status()
@@ -74,6 +75,7 @@ export async function connect(): Promise<M365Status> {
   await auth.connect(cfg)
   forgetAccess()
   forgetColleagues()
+  forgetSearches()
   // Bij elke koppeling opnieuw zoeken: de standaardsites én de sites die al in de lijst stonden (bijv. Directie).
   const current = loadSettings().m365.libraries
   const names = [...new Set([...DEFAULT_SITES, ...current.map((l) => l.name)])]
@@ -86,6 +88,7 @@ export async function disconnect(): Promise<M365Status> {
   await auth.disconnect(config())
   forgetAccess()
   forgetColleagues()
+  forgetSearches()
   return status()
 }
 
@@ -119,12 +122,34 @@ export function removeLibrary(driveId: string): Library[] {
 
 // ---------- documenten ----------
 
+// Recente zoekopdrachten 2 minuten onthouden: terug-typen of een filter weer uitzetten is dan direct klaar.
+const SEARCH_TTL_MS = 2 * 60 * 1000
+const SEARCH_CACHE_MAX = 50
+const searchCache = new Map<string, { at: number; items: DocItem[] }>()
+
+function forgetSearches(): void {
+  searchCache.clear()
+}
+
 export async function search(query: DocSearchQuery): Promise<DocItem[]> {
-  return docs.search(graph, await libraries(), {
+  const started = Date.now()
+  const clean: DocSearchQuery = {
     text: String(query.text ?? '').slice(0, 200),
     libraries: Array.isArray(query.libraries) ? query.libraries.map(String) : [],
     kinds: Array.isArray(query.kinds) ? query.kinds : []
-  })
+  }
+  const libs = await libraries()
+  const cacheKey = JSON.stringify([await auth.accountKey(config()), libs.map((l) => l.id), clean.text.trim().toLowerCase(), [...clean.libraries].sort(), [...clean.kinds].sort()])
+  const cached = searchCache.get(cacheKey)
+  if (cached && Date.now() - cached.at < SEARCH_TTL_MS) return cached.items
+  const stats: docs.SearchStats = { hits: 0, fetched: 0 }
+  const items = await docs.search(graph, libs, clean, stats)
+  searchCache.delete(cacheKey)
+  searchCache.set(cacheKey, { at: Date.now(), items })
+  if (searchCache.size > SEARCH_CACHE_MAX) searchCache.delete(searchCache.keys().next().value!)
+  // Alleen tijdens ontwikkelen: hoe snel was het (geen bestandsnamen of zoekwoorden)
+  if (!app.isPackaged) console.log(`[zoeken] ${Date.now() - started} ms, ${stats.hits} resultaten, ${stats.fetched} via $batch`)
+  return items
 }
 
 export async function list(driveId: string, itemId: string | null): Promise<DocItem[]> {
@@ -168,15 +193,41 @@ export async function openFolder(ref: DocRef): Promise<'lokaal' | 'browser'> {
   return 'browser'
 }
 
-// ---------- vastgepind ----------
+// ---------- favorieten (in de instellingen heet dit nog "pinned") ----------
 
 async function pinnedKey(): Promise<string> {
   return auth.accountKey(config())
 }
 
+function storedFavorites(k: string, libs: Library[]): DocItem[] {
+  const ids = new Set(libs.map((l) => l.id))
+  return (loadSettings().m365.pinned[k] ?? []).filter((d) => ids.has(d.driveId))
+}
+
+/** De favorieten, bijgewerkt met de huidige naam, plek en wijzigdatum. Verwijderde bestanden vallen weg. */
 export async function pinned(): Promise<DocItem[]> {
-  const ids = new Set((await libraries()).map((l) => l.id))
-  return (loadSettings().m365.pinned[await pinnedKey()] ?? []).filter((d) => ids.has(d.driveId))
+  const libs = await libraries()
+  const k = await pinnedKey()
+  const stored = storedFavorites(k, libs)
+  if (!stored.length) return []
+  const missing = new Set<string>()
+  let full: Map<string, GraphDriveItem>
+  try {
+    full = await docs.fetchItems(graph, stored, missing)
+  } catch {
+    return stored // geen verbinding: dan de bewaarde gegevens
+  }
+  const fresh = new Map<string, DocItem>()
+  for (const d of stored) {
+    const item = full.get(docs.key(d))
+    const lib = libs.find((l) => l.id === d.driveId)
+    if (item && lib && !item.folder) fresh.set(docs.key(d), toDocItem(item, lib))
+  }
+  updateM365((m) => ({
+    ...m,
+    pinned: { ...m.pinned, [k]: (m.pinned[k] ?? []).flatMap((d) => (missing.has(docs.key(d)) ? [] : [fresh.get(docs.key(d)) ?? d])) }
+  }))
+  return stored.flatMap((d) => (missing.has(docs.key(d)) ? [] : [fresh.get(docs.key(d)) ?? d]))
 }
 
 export async function pin(ref: DocRef): Promise<DocItem[]> {
@@ -187,13 +238,13 @@ export async function pin(ref: DocRef): Promise<DocItem[]> {
     const rest = (m.pinned[k] ?? []).filter((d) => !(d.driveId === doc.driveId && d.itemId === doc.itemId))
     return { ...m, pinned: { ...m.pinned, [k]: [doc, ...rest].slice(0, MAX_PINNED) } }
   })
-  return pinned()
+  return storedFavorites(k, await libraries())
 }
 
 export async function unpin(ref: DocRef): Promise<DocItem[]> {
   const k = await pinnedKey()
   updateM365((m) => ({ ...m, pinned: { ...m.pinned, [k]: (m.pinned[k] ?? []).filter((d) => !(d.driveId === ref.driveId && d.itemId === ref.itemId)) } }))
-  return pinned()
+  return storedFavorites(k, await libraries())
 }
 
 // ---------- wie is wie ----------

@@ -1,7 +1,7 @@
 {
   "name": "icares-dashboard",
   "productName": "Icares Dashboard",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "private": true,
   "description": "Intern dashboard van Icares: documenten, wie is wie, wachtwoordkluis en scripts",
   "main": "./out/main/index.js",

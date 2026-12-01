@@ -4,7 +4,7 @@ import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { OFFLINE_MESSAGE, RECONNECT_MESSAGE, type Library } from '../src/shared/m365'
 import { createCachePlugin } from '../src/main/m365/cache'
-import { changed, recent, search } from '../src/main/m365/documents'
+import { changed, fetchItems, recent, search } from '../src/main/m365/documents'
 import { createGraph, GraphError, retryDelayMs, type GraphClient } from '../src/main/m365/graph'
 import { discoverLibraries, mergeLibraries } from '../src/main/m365/libraries'
 
@@ -127,6 +127,21 @@ describe('bibliotheken', () => {
     expect(found).toEqual([{ ...MT }])
   })
 
+  it('vraagt de bekende Icares-sites eerst op hun vaste adres op', async () => {
+    const company = { id: 's-c', displayName: 'Company', webUrl: 'https://icaresbvehv.sharepoint.com/sites/companysharepoint' }
+    const g = fakeGraph({
+      '/sites/icaresbvehv.sharepoint.com:/sites/companysharepoint?': company,
+      '/sites/s-c/drive': { id: 'b!c', name: 'Documenten', webUrl: `${company.webUrl}/Shared%20Documents` },
+      // MT op het vaste adres: geen toegang → terugvallen op zoeken, dat ook niets vindt
+      '/sites/icaresbvehv.sharepoint.com:/sites/mtsharepoint?': new GraphError('geen toegang', 'forbidden', 403),
+      '/sites?search=MT': { value: [] }
+    })
+    const found = await discoverLibraries(g, ['Company', 'MT'])
+    expect(found).toEqual([
+      { id: 'b!c', name: 'Company', siteUrl: company.webUrl, webUrl: `${company.webUrl}/Shared%20Documents`, localFolder: 'Company - Documenten' }
+    ])
+  })
+
   it('voegt nieuwe bibliotheken toe en werkt bestaande bij', () => {
     const merged = mergeLibraries([MT], [{ ...MT, name: 'MT nieuw' }, { ...MT, id: 'b!d', name: 'Directie' }])
     expect(merged.map((l) => l.name)).toEqual(['MT nieuw', 'Directie'])
@@ -166,6 +181,47 @@ describe('documenten', () => {
     const r = await search(g, [MT], { text: 'notulen', libraries: [], kinds: [] })
     expect(r).toHaveLength(1)
     expect(r[0]).toMatchObject({ itemId: 'i1', location: 'MT › Notulen', snippet: [{ text: 'de ', hit: false }, { text: 'notulen', hit: true }] })
+  })
+
+  it('slaat /$batch over als het zoekresultaat zelf compleet is', async () => {
+    let batched: string[] = []
+    const g = fakeGraph({}, {
+      '/search/query': () => ({
+        value: [
+          {
+            hitsContainers: [
+              {
+                hits: [
+                  { summary: 'tekst', resource: { id: 'i1', name: 'Plan.xlsx', webUrl: `${MT.webUrl}/Planning/Plan.xlsx`, parentReference: { driveId: 'b!mt' } } },
+                  { summary: 'map', resource: { id: 'i2', name: 'Notulen', parentReference: { driveId: 'b!mt' } } }
+                ]
+              }
+            ]
+          }
+        ]
+      }),
+      '/$batch': (body) => {
+        batched = (body as { requests: { url: string }[] }).requests.map((r) => r.url.split('?')[0])
+        return batch(body)
+      }
+    })
+    const stats = { hits: 0, fetched: 0 }
+    const r = await search(g, [MT], { text: 'plan', libraries: [], kinds: [] }, stats)
+    expect(r.map((d) => d.location)).toEqual(['MT › Planning', 'MT › Notulen'])
+    expect(batched).toEqual(['/drives/b!mt/items/i2']) // alleen het item zonder extensie
+    expect(stats).toEqual({ hits: 2, fetched: 1 })
+  })
+
+  it('meldt items die niet meer bestaan', async () => {
+    const g = fakeGraph({}, {
+      '/$batch': (body) => ({
+        responses: (body as { requests: { id: string }[] }).requests.map((r) => (r.id === '0' ? { id: r.id, status: 404, body: {} } : { id: r.id, status: 200, body: { id: 'b', name: 'b.docx' } }))
+      })
+    })
+    const missing = new Set<string>()
+    const full = await fetchItems(g, [{ driveId: 'b!mt', itemId: 'a' }, { driveId: 'b!mt', itemId: 'b' }], missing)
+    expect([...missing]).toEqual(['b!mt/a'])
+    expect([...full.keys()]).toEqual(['b!mt/b'])
   })
 
   it('zoekt niets bij een lege zoekopdracht', async () => {

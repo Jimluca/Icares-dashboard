@@ -18,7 +18,10 @@ export interface M365Config {
 }
 
 function cachePath(): string {
-  return process.env.ICARES_M365_CACHE ?? path.join(appDataDir(), 'm365-cache.bin')
+  if (process.env.ICARES_M365_CACHE) return process.env.ICARES_M365_CACHE
+  // Tests met een eigen instellingenbestand mogen de echte koppeling van deze pc niet lezen.
+  if (process.env.ICARES_SETTINGS) return path.join(path.dirname(process.env.ICARES_SETTINGS), 'm365-cache.bin')
+  return path.join(appDataDir(), 'm365-cache.bin')
 }
 
 const page = (title: string, text: string): string =>
@@ -62,7 +65,7 @@ export async function currentAccount(cfg: M365Config): Promise<string | null> {
   return (await account(cfg))?.username ?? null
 }
 
-/** Stabiele sleutel per Microsoft-account, voor vastgepinde bestanden. */
+/** Stabiele sleutel per Microsoft-account, voor de favorieten. */
 export async function accountKey(cfg: M365Config): Promise<string> {
   if (isTestMode()) return testAccount ?? 'test'
   return (await account(cfg))?.homeAccountId ?? 'onbekend'
@@ -75,6 +78,8 @@ export async function connect(cfg: M365Config): Promise<string> {
   }
   const result = await client(cfg).acquireTokenInteractive({
     scopes: SCOPES,
+    // Altijd laten kiezen: de browser kan met een ander account (bijv. een beheerdersaccount) ingelogd zijn.
+    prompt: 'select_account',
     openBrowser: async (url) => {
       if (!url.startsWith('https://login.microsoftonline.com/')) throw new Error('Onverwacht inlogadres.')
       await shell.openExternal(url)

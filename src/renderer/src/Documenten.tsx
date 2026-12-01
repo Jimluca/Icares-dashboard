@@ -5,7 +5,7 @@ import { api, unwrap } from './api'
 import { isReconnect, KindBadge, M365Gate, useM365Status, when } from './m365'
 import { Empty, Icon, useAction, useToast } from './ui'
 
-/** Documenten uit Company, MT en Personeel: zoeken, bladeren, recent en vastgepind. */
+/** Documenten uit Company, MT en Personeel: zoeken, bladeren, recent en favorieten. */
 export function Documenten() {
   const { status } = useM365Status()
   const [expired, setExpired] = useState(false)
@@ -44,6 +44,10 @@ function useLoad<T>(fn: () => Promise<Result<T>>, onExpired: () => void): [Load<
 
 const sameRef = (a: DocRef, b: DocRef): boolean => a.driveId === b.driveId && a.itemId === b.itemId
 
+type Crumb = { itemId: string | null; name: string }
+/** Een scherm binnen Documenten: het overzicht, een map in een bibliotheek, of de favorieten. */
+type View = { kind: 'home' } | { kind: 'map'; library: Library; trail: Crumb[] } | { kind: 'favorieten' }
+
 function DocsHome({ onExpired }: { onExpired: () => void }) {
   const [libraries, reloadLibraries] = useLoad(api.docsLibraries, onExpired)
   const [recent] = useLoad(api.docsRecent, onExpired)
@@ -53,28 +57,63 @@ function DocsHome({ onExpired }: { onExpired: () => void }) {
   const [libs, setLibs] = useState<string[]>([])
   const [kinds, setKinds] = useState<FileKind[]>([])
   const [results, setResults] = useState<Load<DocItem[]> | null>(null)
-  const [browse, setBrowse] = useState<{ library: Library; trail: { itemId: string | null; name: string }[] } | null>(null)
+  const [searching, setSearching] = useState(false)
   const act = useAction()
   const toast = useToast()
 
-  // Zoeken 300 ms na de laatste toetsaanslag; alleen het antwoord op de laatste zoekopdracht telt.
+  // Waar je bent, met de weg ernaartoe: "Vorige" (of de terugknop van de muis, of Alt+←) gaat één stap terug.
+  const [views, setViews] = useState<View[]>([{ kind: 'home' }])
+  const view = views[views.length - 1]
+  const go = useCallback((v: View) => setViews((vs) => [...vs, v]), [])
+  const back = useCallback(() => setViews((vs) => (vs.length > 1 ? vs.slice(0, -1) : vs)), [])
+  const home = useCallback(() => setViews([{ kind: 'home' }]), [])
+  const canGoBack = views.length > 1
+  useEffect(() => {
+    if (!canGoBack) return
+    const onMouse = (e: MouseEvent): void => {
+      if (e.button === 3) {
+        e.preventDefault()
+        back()
+      }
+    }
+    const onKey = (e: KeyboardEvent): void => {
+      if (e.altKey && e.key === 'ArrowLeft') {
+        e.preventDefault()
+        back()
+      }
+    }
+    window.addEventListener('mouseup', onMouse)
+    window.addEventListener('keydown', onKey)
+    return () => {
+      window.removeEventListener('mouseup', onMouse)
+      window.removeEventListener('keydown', onKey)
+    }
+  }, [canGoBack, back])
+  // Al geopende mappen meteen tonen bij teruggaan (en op de achtergrond verversen).
+  const folderCache = useRef(new Map<string, DocItem[]>())
+
+  // Zoeken 200 ms na de laatste toetsaanslag; alleen het antwoord op de laatste zoekopdracht telt.
+  // De vorige resultaten blijven staan tot de nieuwe er zijn.
   const seq = useRef(0)
   useEffect(() => {
     const q = text.trim()
+    const mine = ++seq.current
     if (!q) {
       setResults(null)
+      setSearching(false)
       return
     }
-    const mine = ++seq.current
     const t = setTimeout(() => {
-      setResults({ state: 'laden' })
+      setSearching(true)
+      setResults((prev) => (prev && prev.state === 'klaar' ? prev : { state: 'laden' }))
       void api.docsSearch({ text: q, libraries: libs, kinds }).then((r) => {
         if (mine !== seq.current) return
+        setSearching(false)
         if (r.ok) setResults({ state: 'klaar', value: r.value })
         else if (isReconnect(r.error)) onExpired()
         else setResults({ state: 'fout', error: r.error })
       })
-    }, 300)
+    }, 200)
     return () => clearTimeout(t)
   }, [text, libs, kinds, onExpired])
 
@@ -94,7 +133,20 @@ function DocsHome({ onExpired }: { onExpired: () => void }) {
 
   const toggle = <T,>(list: T[], v: T): T[] => (list.includes(v) ? list.filter((x) => x !== v) : [...list, v])
 
-  if (browse) return <Browser library={browse.library} trail={browse.trail} setTrail={(trail) => setBrowse({ ...browse, trail })} onClose={() => setBrowse(null)} actions={actions} onExpired={onExpired} />
+  if (view.kind === 'map')
+    return (
+      <Browser
+        library={view.library}
+        trail={view.trail}
+        go={(trail) => go({ ...view, trail })}
+        onBack={back}
+        onHome={home}
+        cache={folderCache.current}
+        actions={actions}
+        onExpired={onExpired}
+      />
+    )
+  if (view.kind === 'favorieten') return <Favorites load={pinned} onBack={back} onHome={home} actions={actions} />
 
   const libList = libraries.state === 'klaar' ? libraries.value : []
 
@@ -105,7 +157,7 @@ function DocsHome({ onExpired }: { onExpired: () => void }) {
         <input
           value={text}
           onChange={(e) => setText(e.target.value)}
-          placeholder={`Zoek in ${libList.length ? libList.map((l) => l.name).join(', ') : 'de documenten'}…`}
+          placeholder={`Zoek op naam of tekst in ${libList.length ? libList.map((l) => l.name).join(', ') : 'de documenten'}…`}
           aria-label="Zoek in documenten"
           autoFocus
         />
@@ -133,34 +185,37 @@ function DocsHome({ onExpired }: { onExpired: () => void }) {
       </div>
 
       {results ? (
-        <section className="card doc-list" aria-label="Zoekresultaten">
+        <>
+        <p className="search-status" aria-live="polite">
+          {searching ? 'Zoeken…' : results.state === 'klaar' && results.value.length ? `${results.value.length} gevonden in naam en tekst` : ''}
+        </p>
+        <section className={`card doc-list ${searching && results.state === 'klaar' ? 'busy' : ''}`} aria-label="Zoekresultaten" aria-busy={searching}>
           {results.state === 'laden' && <p className="muted pad">Zoeken…</p>}
           {results.state === 'fout' && <p className="form-error pad">{results.error}</p>}
           {results.state === 'klaar' && results.value.length === 0 && <Empty>Niets gevonden voor "{text.trim()}". Probeer een ander woord of zet een filter uit.</Empty>}
           {results.state === 'klaar' && results.value.map((d) => <DocRow key={`${d.driveId}/${d.itemId}`} doc={d} actions={actions} />)}
         </section>
+        </>
       ) : (
         <>
-          {pinnedList.length > 0 && (
-            <>
-              <h3>Vastgepind</h3>
-              <section className="card doc-list">
-                {pinnedList.map((d) => (
-                  <DocRow key={`${d.driveId}/${d.itemId}`} doc={d} actions={actions} />
-                ))}
-              </section>
-            </>
-          )}
-
           <h3>Mappen</h3>
           {libraries.state === 'laden' && <p className="muted">Mappen laden…</p>}
           {libraries.state === 'fout' && <Failed error={libraries.error} retry={reloadLibraries} />}
           {libraries.state === 'klaar' && libraries.value.length === 0 && (
-            <div className="notice notice-warn">Er zijn nog geen SharePoint-mappen gevonden waar je toegang toe hebt. Kijk bij Deze pc → Microsoft 365.</div>
+            <div className="notice notice-warn">
+              Er zijn nog geen SharePoint-mappen gevonden waar je toegang toe hebt. Gekoppeld met een ander account dan je eigen werkaccount? Ontkoppel bij Deze pc → Microsoft 365 en koppel opnieuw.
+            </div>
           )}
           <div className="lib-tiles">
+            <button className="lib-tile fav-tile" onClick={() => go({ kind: 'favorieten' })}>
+              <span className="lib-icon">
+                <Icon name="star" />
+              </span>
+              <span className="lib-name">Favorieten</span>
+              <span className="muted small">{pinnedList.length ? `${pinnedList.length} ${pinnedList.length === 1 ? 'document' : 'documenten'}` : 'Nog leeg'}</span>
+            </button>
             {libList.map((l) => (
-              <button key={l.id} className="lib-tile" onClick={() => setBrowse({ library: l, trail: [{ itemId: null, name: l.name }] })}>
+              <button key={l.id} className="lib-tile" onClick={() => go({ kind: 'map', library: l, trail: [{ itemId: null, name: l.name }] })}>
                 <span className="lib-icon">
                   <Icon name="folder" />
                 </span>
@@ -219,6 +274,13 @@ function LoadedList({ load, empty, actions }: { load: Load<DocItem[]>; empty: st
   )
 }
 
+/** Gevonden in de tekst: het gemarkeerde zoekwoord staat niet in de bestandsnaam. */
+function foundInText(doc: DocItem): boolean {
+  const hits = (doc.snippet ?? []).filter((p) => p.hit).map((p) => p.text.trim().toLowerCase())
+  const name = doc.name.toLowerCase()
+  return hits.length > 0 && hits.every((h) => !name.includes(h))
+}
+
 function DocRow({ doc, actions, compact, onFolder }: { doc: DocItem; actions: RowActions; compact?: boolean; onFolder?: (d: DocItem) => void }) {
   const pinned = actions.isPinned(doc)
   const main = (): void => (doc.isFolder && onFolder ? onFolder(doc) : actions.open(doc))
@@ -234,6 +296,7 @@ function DocRow({ doc, actions, compact, onFolder }: { doc: DocItem; actions: Ro
             </span>
           )}
           <span className="doc-meta">
+            {!compact && foundInText(doc) && <span className="doc-tag">in de tekst</span>}
             {doc.location}
             {doc.modified && (
               <>
@@ -252,7 +315,13 @@ function DocRow({ doc, actions, compact, onFolder }: { doc: DocItem; actions: Ro
           </button>
         )}
         {!doc.isFolder && (
-          <button className={`icon-btn pin ${pinned ? 'on' : ''}`} onClick={() => actions.togglePin(doc)} aria-label={pinned ? `${doc.name} losmaken` : `${doc.name} vastpinnen`} aria-pressed={pinned}>
+          <button
+            className={`icon-btn pin ${pinned ? 'on' : ''}`}
+            onClick={() => actions.togglePin(doc)}
+            aria-label={pinned ? `${doc.name} uit favorieten halen` : `${doc.name} aan favorieten toevoegen`}
+            title={pinned ? 'Uit favorieten halen' : 'Aan favorieten toevoegen'}
+            aria-pressed={pinned}
+          >
             <Icon name="star" />
           </button>
         )}
@@ -261,51 +330,101 @@ function DocRow({ doc, actions, compact, onFolder }: { doc: DocItem; actions: Ro
   )
 }
 
-function Browser({
-  library,
-  trail,
-  setTrail,
-  onClose,
-  actions,
-  onExpired
-}: {
-  library: Library
-  trail: { itemId: string | null; name: string }[]
-  setTrail: (t: { itemId: string | null; name: string }[]) => void
-  onClose: () => void
-  actions: RowActions
-  onExpired: () => void
-}) {
-  const here = trail[trail.length - 1]
-  const fetchFolder = useCallback(() => api.docsList(library.id, here.itemId), [library.id, here.itemId])
-  const [items, reload] = useLoad(fetchFolder, onExpired)
+/** De map Favorieten: alle documenten met een ster, op naam. */
+function Favorites({ load, onBack, onHome, actions }: { load: Load<DocItem[]>; onBack: () => void; onHome: () => void; actions: RowActions }) {
+  const items = load.state === 'klaar' ? [...load.value].sort((a, b) => a.name.localeCompare(b.name, 'nl', { numeric: true })) : []
   return (
     <div className="docs">
+      <DocsNav onBack={onBack} onHome={onHome} trail={['Favorieten']} />
+      <section className="card doc-list" aria-label="Favorieten">
+        {load.state === 'laden' && <p className="muted pad">Favorieten laden…</p>}
+        {load.state === 'fout' && <Failed error={load.error} />}
+        {load.state === 'klaar' && items.length === 0 && <Empty>Nog geen favorieten. Klik op de ster achter een document om het hier te bewaren.</Empty>}
+        {items.map((d) => (
+          <DocRow key={`${d.driveId}/${d.itemId}`} doc={d} actions={actions} />
+        ))}
+      </section>
+    </div>
+  )
+}
+
+/** "Vorige" en het kruimelpad boven een map of de favorieten. */
+function DocsNav({ onBack, onHome, trail, onCrumb }: { onBack: () => void; onHome: () => void; trail: string[]; onCrumb?: (i: number) => void }) {
+  return (
+    <div className="docs-nav">
+      <button className="btn btn-sm back-btn" onClick={onBack} title="Terug naar de vorige pagina (Alt+←)">
+        <Icon name="back" />
+        Vorige
+      </button>
       <nav className="crumbs" aria-label="Kruimelpad">
-        <button className="link-btn" onClick={onClose}>
+        <button className="link-btn" onClick={onHome}>
           Documenten
         </button>
-        {trail.map((t, i) => (
-          <span key={`${t.itemId}-${i}`} className="crumb">
+        {trail.map((name, i) => (
+          <span key={i} className="crumb">
             <span className="muted">›</span>
-            {i === trail.length - 1 ? (
-              <strong>{t.name}</strong>
+            {i === trail.length - 1 || !onCrumb ? (
+              <strong>{name}</strong>
             ) : (
-              <button className="link-btn" onClick={() => setTrail(trail.slice(0, i + 1))}>
-                {t.name}
+              <button className="link-btn" onClick={() => onCrumb(i)}>
+                {name}
               </button>
             )}
           </span>
         ))}
       </nav>
+    </div>
+  )
+}
+
+function Browser({
+  library,
+  trail,
+  go,
+  onBack,
+  onHome,
+  cache,
+  actions,
+  onExpired
+}: {
+  library: Library
+  trail: Crumb[]
+  go: (t: Crumb[]) => void
+  onBack: () => void
+  onHome: () => void
+  cache: Map<string, DocItem[]>
+  actions: RowActions
+  onExpired: () => void
+}) {
+  const here = trail[trail.length - 1]
+  const cacheKey = `${library.id}/${here.itemId ?? ''}`
+  const [items, setItems] = useState<Load<DocItem[]>>({ state: 'laden' })
+  const load = useCallback(() => {
+    const cached = cache.get(cacheKey)
+    setItems(cached ? { state: 'klaar', value: cached } : { state: 'laden' })
+    let live = true
+    void api.docsList(library.id, here.itemId).then((r) => {
+      if (!live) return
+      if (r.ok) {
+        cache.set(cacheKey, r.value)
+        setItems({ state: 'klaar', value: r.value })
+      } else if (isReconnect(r.error)) onExpired()
+      else if (!cached) setItems({ state: 'fout', error: r.error })
+    })
+    return () => {
+      live = false
+    }
+  }, [cache, cacheKey, library.id, here.itemId, onExpired])
+  useEffect(load, [load])
+  return (
+    <div className="docs">
+      <DocsNav onBack={onBack} onHome={onHome} trail={trail.map((t) => t.name)} onCrumb={(i) => go(trail.slice(0, i + 1))} />
       <section className="card doc-list">
         {items.state === 'laden' && <p className="muted pad">Map laden…</p>}
-        {items.state === 'fout' && <Failed error={items.error} retry={reload} />}
+        {items.state === 'fout' && <Failed error={items.error} retry={load} />}
         {items.state === 'klaar' && items.value.length === 0 && <Empty>Deze map is leeg.</Empty>}
         {items.state === 'klaar' &&
-          items.value.map((d) => (
-            <DocRow key={d.itemId} doc={d} actions={actions} onFolder={(f) => setTrail([...trail, { itemId: f.itemId, name: f.name }])} />
-          ))}
+          items.value.map((d) => <DocRow key={d.itemId} doc={d} actions={actions} onFolder={(f) => go([...trail, { itemId: f.itemId, name: f.name }])} />)}
       </section>
     </div>
   )
