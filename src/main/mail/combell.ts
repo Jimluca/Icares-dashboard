@@ -17,18 +17,32 @@ export interface MailboxLogin extends Mailbox {
   pass: string
 }
 
+/** De kluisvermelding van de support@-mailbox, zoals de IPI-facturen die ook gebruiken (titel begint hiermee). */
+export const SUPPORT_KLUISTITEL = 'support@icares.nl webmail'
+
+/** Logins die geen mailbox zijn, ook al is de gebruikersnaam een mailadres (bijv. het Combell Control Panel). */
+const GEEN_MAILBOX = /control\s*panel|my\.?combell|beheer|klantenzone|portal/i
+
 /**
- * De gedeelde mailboxen uit de kluis (alleen de adressen in GEDEELDE_ADRESSEN, zoals support@): een vermelding met dat
- * adres als gebruikersnaam en een wachtwoord. Per adres één (de eerste op titel). `voorkeur`: id van de vermelding die
- * voorgaat (bijv. de SMTP-vermelding uit de IPI-instellingen).
+ * De gedeelde mailboxen uit de kluis (alleen de adressen in GEDEELDE_ADRESSEN, zoals support@). Per adres één vermelding,
+ * gekozen zoals de IPI-facturen dat doen: eerst `voorkeur` (de SMTP-vermelding uit de IPI-instellingen), dan de
+ * vermelding met titel "support@icares.nl webmail", dan een andere vermelding met dat adres als gebruikersnaam en "mail"
+ * in de titel, dan de rest. Een Control Panel-login telt nooit als mailbox.
  */
 export function gedeeldeMailboxen(vermeldingen: Entry[], voorkeur?: string): MailboxLogin[] {
-  const uit: MailboxLogin[] = []
+  const ipi = (e: Entry): boolean => e.id === voorkeur || e.title.trim().toLowerCase().startsWith(SUPPORT_KLUISTITEL)
+  const adresVan = (e: Entry): string | null => {
+    const u = (e.username ?? '').trim().toLowerCase()
+    if (GEDEELDE_ADRESSEN.includes(u)) return u
+    return ipi(e) ? 'support@icares.nl' : null // de IPI-vermelding is support@, ook met een andere gebruikersnaam
+  }
+  const rang = (e: Entry): number => (e.id === voorkeur ? 0 : ipi(e) ? 1 : /mail/i.test(e.title) ? 2 : 3)
   const kandidaten = vermeldingen
-    .filter((e) => !!e.password && GEDEELDE_ADRESSEN.includes((e.username ?? '').trim().toLowerCase()))
-    .sort((a, b) => Number(b.id === voorkeur) - Number(a.id === voorkeur) || a.title.localeCompare(b.title))
+    .filter((e) => !!e.password && !!e.username?.trim() && adresVan(e) !== null && (e.id === voorkeur || !GEEN_MAILBOX.test(e.title)))
+    .sort((a, b) => rang(a) - rang(b) || a.title.localeCompare(b.title))
+  const uit: MailboxLogin[] = []
   for (const e of kandidaten) {
-    const adres = e.username!.trim().toLowerCase()
+    const adres = adresVan(e)!
     if (!uit.some((m) => m.adres === adres)) uit.push({ id: e.id, adres, titel: e.title, soort: 'gedeeld', user: e.username!.trim(), pass: e.password! })
   }
   return uit.sort((a, b) => GEDEELDE_ADRESSEN.indexOf(a.adres) - GEDEELDE_ADRESSEN.indexOf(b.adres))

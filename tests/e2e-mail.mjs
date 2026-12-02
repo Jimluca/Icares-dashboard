@@ -26,6 +26,7 @@ execFileSync(
     PASSWORD,
     JSON.stringify([
       { title: 'WeFact API', password: TEST_SLEUTEL },
+      { title: 'Combell Control Panel support@icares.nl', username: 'support@icares.nl', password: 'nep-beheer' },
       { title: 'support@icares.nl webmail', username: 'support@icares.nl', password: 'nep-1' },
       { title: 'Combell – info@icares.test', username: 'info@icares.test', password: 'nep-2', urls: ['https://webmail.mailprotect.be'] }
     ])
@@ -130,6 +131,12 @@ try {
   await tekst.fill(`Beste Jan,\n\nLeuk je gesproken te hebben.\n\n${await tekst.inputValue()}`)
   await venster.getByRole('button', { name: 'Bestand toevoegen…' }).click()
   await venster.getByText('Brochure Icares.pdf').waitFor()
+  // Versturen staat bovenaan en blijft zichtbaar als je naar beneden scrolt
+  await venster.locator('.modal-body').evaluate((el) => el.scrollTo(0, el.scrollHeight))
+  await page.waitForTimeout(100)
+  const knop = await versturen.boundingBox()
+  const kop = await venster.locator('.modal-head').boundingBox()
+  ok('Versturen bovenaan en zichtbaar na scrollen', !!knop && !!kop && knop.y >= kop.y + kop.height - 1 && knop.y < kop.y + kop.height + 40, JSON.stringify({ knop, kop }))
   await page.screenshot({ path: path.join(shots, 'mail-nieuw.png') })
 
   // Sluiten zonder versturen vraagt eerst om bevestiging (weigeren: venster blijft)

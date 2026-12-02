@@ -21,6 +21,17 @@ describe('mailboxen', () => {
     ])
     expect(l.map((m) => [m.id, m.adres, m.user, m.pass, m.soort])).toEqual([['2', 'support@icares.nl', 'Support@Icares.nl', 'p2', 'gedeeld']])
   })
+  it('support@: de webmail-vermelding (zoals IPI), nooit het Combell Control Panel', () => {
+    const kluis = [
+      vermelding({ id: 'cp', title: 'Combell Control Panel support@icares.nl', username: 'support@icares.nl', password: 'beheer' }),
+      vermelding({ id: 'wm', title: 'support@icares.nl webmail', username: 'support@icares.nl', password: 'mailbox' })
+    ]
+    expect(gedeeldeMailboxen(kluis).map((m) => [m.id, m.pass])).toEqual([['wm', 'mailbox']])
+    // Alleen een Control Panel-login: geen support@ (liever niets dan het verkeerde wachtwoord)
+    expect(gedeeldeMailboxen([kluis[0]])).toEqual([])
+    // De IPI-vermelding telt als support@, ook als de gebruikersnaam anders geschreven is
+    expect(gedeeldeMailboxen([vermelding({ id: 'x', title: 'support@icares.nl webmail', username: 'Support@icares.nl ', password: 'p' })]).map((m) => [m.adres, m.user])).toEqual([['support@icares.nl', 'Support@icares.nl']])
+  })
   it('support@ zonder wachtwoord telt niet; twee vermeldingen: de voorkeur (IPI-instelling) wint', () => {
     expect(gedeeldeMailboxen([vermelding({ username: 'support@icares.nl', password: '' })])).toEqual([])
     const twee = [vermelding({ id: 'a', title: 'A support', username: 'support@icares.nl', password: '1' }), vermelding({ id: 'b', title: 'B support', username: 'support@icares.nl', password: '2' })]

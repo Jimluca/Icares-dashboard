@@ -158,6 +158,15 @@ function MailVenster({ start, onClose }: { start: MailStart; onClose: () => void
 
   return (
     <Modal title={start.onderwerp ? 'Mail versturen' : 'Nieuwe mail'} onClose={sluit} wide>
+      {/* Bovenaan, zoals in Outlook: altijd te zien, ook bij een lange mail */}
+      <div className="row-end mail-knoppen">
+        <button className="btn" onClick={sluit} disabled={bezig}>
+          Annuleren
+        </button>
+        <button className="btn btn-primary" disabled={!van || !aan.trim() || !onderwerp.trim() || bezig} onClick={() => void versturen()}>
+          <Icon name="mail" /> {bezig ? 'Versturen…' : 'Versturen'}
+        </button>
+      </div>
       <div className="mail-venster">
         {laadFout && <div className="notice notice-warn">{laadFout}</div>}
         {view && view.mailboxen.length === 0 && !koppel && <div className="notice notice-warn">Er staat nog geen mailbox klaar. Koppel je eigen e-mailadres met de + naast Van.</div>}
@@ -310,14 +319,6 @@ function MailVenster({ start, onClose }: { start: MailStart; onClose: () => void
             </button>
           </div>
         </div>
-      </div>
-      <div className="row-end mail-knoppen">
-        <button className="btn" onClick={sluit} disabled={bezig}>
-          Annuleren
-        </button>
-        <button className="btn btn-primary" disabled={!van || !aan.trim() || !onderwerp.trim() || bezig} onClick={() => void versturen()}>
-          <Icon name="mail" /> {bezig ? 'Versturen…' : 'Versturen'}
-        </button>
       </div>
     </Modal>
   )
