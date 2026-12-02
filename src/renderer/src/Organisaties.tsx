@@ -1,10 +1,23 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { plusDagen, vandaagLokaal } from '../../shared/organisaties/periode'
-import { PRODUCT_NAMEN, type OrgGroep, type OrgOverzicht, type OrgRegel, type Periode, type PeriodeKeuze, type Telling } from '../../shared/organisaties/types'
+import {
+  ORG_PRODUCTEN,
+  PRODUCT_NAMEN,
+  type InstrumentTelling,
+  type OrgDetail,
+  type OrgGroep,
+  type OrgOverzicht,
+  type OrgProduct,
+  type OrgRegel,
+  type Periode,
+  type PeriodeKeuze,
+  type Telling
+} from '../../shared/organisaties/types'
 import { verandering } from '../../shared/organisaties/verbruik'
+import { voorstelAfgenomen } from '../../shared/organisaties/voorstel'
 import { euroTekst } from '../../shared/prijzen/bereken'
-import { api } from './api'
-import { Empty, Icon } from './ui'
+import { api, unwrap } from './api'
+import { Empty, Icon, Modal, useAction } from './ui'
 
 const GROEPEN: { id: OrgGroep; label: string }[] = [
   { id: 'onderwijs', label: 'Onderwijs' },
@@ -59,6 +72,7 @@ export function Organisaties() {
   const [groep, setGroep] = useState<OrgGroep>('onderwijs')
   const [zoek, setZoek] = useState('')
   const [ookInactief, setOokInactief] = useState(false)
+  const [open, setOpen] = useState<number | null>(null)
 
   const laad = useCallback(async (k: PeriodeKeuze): Promise<void> => {
     setLaden(true)
@@ -78,6 +92,10 @@ export function Organisaties() {
   const aantal = (g: OrgGroep): number => gevonden.filter((r) => r.groep === g).length
   const tabjes = GROEPEN.filter((g) => g.id !== 'overig' || actief.some((r) => r.groep === 'overig'))
   const lijst = gevonden.filter((r) => r.groep === groep)
+
+  if (open !== null) {
+    return <OrgDetailScherm orgId={open} keuze={keuze} onTerug={() => setOpen(null)} onGewijzigd={() => void laad(keuze)} />
+  }
 
   return (
     <div className="page">
@@ -166,10 +184,6 @@ export function Organisaties() {
       )}
     </div>
   )
-
-  function setOpen(id: number): void {
-    void id // detailscherm volgt in de volgende stap
-  }
 }
 
 function PeriodeKiezer({ keuze, onChange }: { keuze: PeriodeKeuze; onChange: (k: PeriodeKeuze) => void }) {
@@ -212,5 +226,276 @@ function PeriodeKiezer({ keuze, onChange }: { keuze: PeriodeKeuze; onChange: (k:
           : `${periodeTekst({ van: keuze.van, tot: plusDagen(keuze.tot, 1) })}, vergeleken met een even lange periode ervoor.`}
       </span>
     </div>
+  )
+}
+
+// ---------- detail ----------
+
+function OrgDetailScherm({ orgId, keuze, onTerug, onGewijzigd }: { orgId: number; keuze: PeriodeKeuze; onTerug: () => void; onGewijzigd: () => void }) {
+  const [d, setD] = useState<OrgDetail | null>(null)
+  const [fout, setFout] = useState('')
+  const [aanpassen, setAanpassen] = useState(false)
+
+  const laad = useCallback(async (): Promise<void> => {
+    setFout('')
+    const r = await api.orgDetail(orgId, keuze)
+    if (r.ok) setD(r.value)
+    else setFout(r.error)
+  }, [orgId, keuze])
+  useEffect(() => void laad(), [laad])
+
+  const r = d?.regel
+  return (
+    <div className="page">
+      <div className="docs-nav">
+        <button className="btn btn-sm back-btn" onClick={onTerug}>
+          <Icon name="back" />
+          Terug naar de lijst
+        </button>
+      </div>
+      {fout && <div className="notice notice-danger">{fout}</div>}
+      {!d && !fout && <p className="muted">Gegevens ophalen…</p>}
+      {d && r && (
+        <>
+          <header className="pane-head">
+            <div>
+              <h1>{r.naam}</h1>
+              <span className="muted small">
+                Platform-id {r.id}
+                {r.licentietype && <> · licentietype “{r.licentietype}”</>}
+                {r.status && <> · status {r.status}</>}
+              </span>
+            </div>
+            <button className="btn" onClick={() => setAanpassen(true)}>
+              <Icon name="edit" />
+              Aanpassen
+            </button>
+          </header>
+          {d.waarschuwingen.map((w) => (
+            <div key={w} className="notice notice-warn">
+              {w}
+            </div>
+          ))}
+
+          <div className="org-feiten">
+            <div>
+              <span className="field-label">Product</span>
+              <span>
+                {productTekst(r)} {r.productAangepast ? <span className="tag">aangepast</span> : <span className="muted small">voorstel</span>}
+              </span>
+            </div>
+            <div>
+              <span className="field-label">Afgenomen</span>
+              <span>
+                {r.afgenomen === null ? '—' : `${r.afgenomen} cliënten`}{' '}
+                {r.afgenomen !== null && (r.afgenomenAangepast ? <span className="tag">aangepast</span> : <span className="muted small">voorstel</span>)}
+              </span>
+            </div>
+            <div>
+              <span className="field-label">{d.eigenPeriode ? 'Periode' : 'Licentiejaar'}</span>
+              <span>{periodeTekst(r.periode)}</span>
+            </div>
+            <div>
+              <span className="field-label">Vorige periode</span>
+              <span>{periodeTekst(r.vorige)}</span>
+            </div>
+          </div>
+
+          <div className="org-tegels">
+            <Tegel titel="Nieuwe cliënten" getal={r.clienten.nu} onder={<Verschil t={r.clienten} />} />
+            <Tegel titel="Nieuwe cliënten vorige periode" getal={r.clienten.vorig} />
+            <Tegel titel="Professionals" getal={r.professionals.nu} onder={<Verschil t={r.professionals} />} />
+            <Tegel titel="Professionals vorige periode" getal={r.professionals.vorig} />
+          </div>
+
+          <ExtraBlok r={r} />
+
+          <h2 className="section-title">Instrumenten</h2>
+          <Instrumenten lijst={d.instrumenten} />
+
+          <p className="muted small">
+            Cliënten zijn nieuwe cliëntaccounts die in Icares Professional zijn aangemaakt. Accounts die helemaal uit de database zijn gewist,
+            tellen niet mee. Professionals is het aantal professionalaccounts op de laatste dag van de periode (of vandaag).
+          </p>
+          {aanpassen && (
+            <Aanpassen
+              regel={r}
+              onClose={() => setAanpassen(false)}
+              onOpgeslagen={() => {
+                setAanpassen(false)
+                void laad()
+                onGewijzigd()
+              }}
+            />
+          )}
+        </>
+      )}
+    </div>
+  )
+}
+
+function Tegel({ titel, getal, onder }: { titel: string; getal: number; onder?: ReactNode }) {
+  return (
+    <div className="org-tegel">
+      <span className="field-label">{titel}</span>
+      <span className="getal">{getal}</span>
+      {onder}
+    </div>
+  )
+}
+
+function ExtraBlok({ r }: { r: OrgRegel }) {
+  const e = r.extra
+  const teVeel = (e.soort === 'bedrag' || e.soort === 'geen-prijs') && e.teVeel > 0
+  return (
+    <section className={`card stack org-extra ${teVeel ? 'te-veel' : ''}`} aria-label="Extra verbruik">
+      <h2>Extra verbruik</h2>
+      {e.soort === 'bedrag' && (
+        <>
+          <p className="offerte-uitleg">
+            {e.clienten} nieuwe cliënten, {e.afgenomen} afgenomen →{' '}
+            {e.teVeel > 0 ? `${e.teVeel} te veel → ${e.keer} × ${euroTekst(e.prijsCenten)} per 100 extra cliënten` : 'niet meer dan afgenomen'}
+          </p>
+          <span className="bedrag">
+            {euroTekst(e.bedragCenten)} <span className="muted small">excl. btw</span>
+          </span>
+          <span className="muted small">Prijs: {e.prijsUitleg}. Elke begonnen 100 cliënten boven het afgenomen aantal telt.</span>
+        </>
+      )}
+      {e.soort === 'geen-prijs' && (
+        <p className="offerte-uitleg">
+          {e.clienten} nieuwe cliënten, {e.afgenomen} afgenomen → {e.teVeel} te veel. Voor dit product staat geen prijs voor extra verbruik in de
+          prijstabel.
+        </p>
+      )}
+      {e.soort === 'geen-afgenomen' && <p className="offerte-uitleg">Vul bij “Aanpassen” het afgenomen aantal cliënten in (Solo: 12, 25 of 50).</p>}
+      {e.soort === 'nvt' && (
+        <p className="offerte-uitleg muted">
+          {r.product ? `Niet van toepassing voor ${PRODUCT_NAMEN[r.product]}.` : 'Kies eerst bij “Aanpassen” het product van deze organisatie.'}
+        </p>
+      )}
+    </section>
+  )
+}
+
+function Instrumenten({ lijst }: { lijst: InstrumentTelling[] }) {
+  if (lijst.length === 0) return <Empty>Geen afnames in deze en de vorige periode.</Empty>
+  const groepen = [
+    { titel: 'Begeleidingsinstrumenten', rijen: lijst.filter((i) => i.begeleiding) },
+    { titel: 'Overig', rijen: lijst.filter((i) => !i.begeleiding) }
+  ].filter((g) => g.rijen.length)
+  return (
+    <div className="card">
+      <table className="table org-instrumenten">
+        <thead>
+          <tr>
+            <th>Instrument</th>
+            <th className="right">Gestart</th>
+            <th className="right">Vorige periode</th>
+            <th className="right">Afgerond</th>
+            <th className="right">Vorige periode</th>
+          </tr>
+        </thead>
+        <tbody>
+          {groepen.map((g) => (
+            <InstrumentGroep key={g.titel} titel={g.titel} rijen={g.rijen} />
+          ))}
+        </tbody>
+      </table>
+    </div>
+  )
+}
+
+function InstrumentGroep({ titel, rijen }: { titel: string; rijen: InstrumentTelling[] }) {
+  return (
+    <>
+      <tr className="org-groep">
+        <td colSpan={5}>{titel}</td>
+      </tr>
+      {rijen.map((i) => (
+        <tr key={i.type}>
+          <td>
+            {i.naam}
+            {!i.begeleiding && <span className="muted small mono"> ({i.type})</span>}
+          </td>
+          <td className="right strong">{i.gestart.nu}</td>
+          <td className="right">{i.gestart.vorig}</td>
+          <td className="right strong">{i.afgerond.nu}</td>
+          <td className="right">{i.afgerond.vorig}</td>
+        </tr>
+      ))}
+    </>
+  )
+}
+
+function Aanpassen({ regel, onClose, onOpgeslagen }: { regel: OrgRegel; onClose: () => void; onOpgeslagen: () => void }) {
+  const [product, setProduct] = useState<OrgProduct>(regel.product ?? 'ip-standaard')
+  const [aantal, setAantal] = useState(regel.afgenomenAangepast && regel.afgenomen !== null ? String(regel.afgenomen) : '')
+  const [bezig, setBezig] = useState(false)
+  const act = useAction()
+  const voorstel = voorstelAfgenomen(product, regel.professionalsVandaag)
+  const vorigeOp = regel.correctie?.op ?? null
+  const ongeldig = aantal.trim() !== '' && !/^\d+$/.test(aantal.trim())
+
+  const opslaan = async (correctie: { product: OrgProduct; afgenomen?: number } | null, melding: string): Promise<void> => {
+    setBezig(true)
+    const ok = await act(() => unwrap(api.orgAanpassen(regel.id, correctie, vorigeOp)).then(() => true), melding)
+    setBezig(false)
+    if (ok) onOpgeslagen()
+  }
+
+  return (
+    <Modal title={`${regel.naam} aanpassen`} onClose={onClose}>
+      <form
+        className="stack"
+        onSubmit={(e) => {
+          e.preventDefault()
+          if (!ongeldig) void opslaan({ product, ...(aantal.trim() ? { afgenomen: Number(aantal.trim()) } : {}) }, 'Opgeslagen.')
+        }}
+      >
+        <label className="field">
+          <span>Product</span>
+          <select value={product} onChange={(e) => setProduct(e.target.value as OrgProduct)}>
+            {ORG_PRODUCTEN.map((p) => (
+              <option key={p} value={p}>
+                {PRODUCT_NAMEN[p]}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="field">
+          <span>Afgenomen aantal cliënten</span>
+          <input
+            inputMode="numeric"
+            value={aantal}
+            onChange={(e) => setAantal(e.target.value)}
+            placeholder={voorstel === null ? 'Geen voorstel' : `Voorstel: ${voorstel}`}
+          />
+        </label>
+        <span className="muted small">Zoals in de licentie staat. Leeg = voorstel. Solo: 12, 25 of 50.</span>
+        {ongeldig && <em className="form-error">Vul een heel getal in (0 of meer).</em>}
+        <p className="muted small">
+          Voorstel: {regel.voorstel.product ? PRODUCT_NAMEN[regel.voorstel.product] : 'Nog indelen'}
+          {voorstel !== null && `, ${voorstel} cliënten (${regel.professionalsVandaag} professionals)`}.
+          <br />
+          {regel.correctie
+            ? `Laatst aangepast door ${regel.correctie.door} op ${new Date(regel.correctie.op).toLocaleString('nl-NL')}.`
+            : 'Nog niet aangepast.'}
+        </p>
+        <div className="row-end">
+          <button type="button" className="btn" onClick={onClose}>
+            Annuleren
+          </button>
+          {regel.correctie && (
+            <button type="button" className="btn" disabled={bezig} onClick={() => void opslaan(null, 'Terug naar het voorstel.')}>
+              Terug naar voorstel
+            </button>
+          )}
+          <button className="btn btn-primary" disabled={bezig || ongeldig}>
+            Opslaan
+          </button>
+        </div>
+      </form>
+    </Modal>
   )
 }
