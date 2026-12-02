@@ -21,6 +21,11 @@ export function benodigdBereik(orgs: { licentieStart: string | null }[], keuze: 
   return { van, tot }
 }
 
+/** Organisaties met de begindatum die geldt: de aangepaste (uit de correctie) of die uit het platform. */
+export function metGeldendeStart(orgs: OrgRij[], correcties: Record<number, OrgCorrectie>): OrgRij[] {
+  return orgs.map((o) => (correcties[o.id]?.licentieStart ? { ...o, licentieStart: correcties[o.id].licentieStart! } : o))
+}
+
 export interface RegelInvoer {
   org: OrgRij
   /** Alleen de rijen van deze organisatie. */
@@ -34,7 +39,8 @@ export interface RegelInvoer {
 }
 
 export function maakRegel(i: RegelInvoer): OrgRegel {
-  const { org, correctie, vandaag } = i
+  const { correctie, vandaag } = i
+  const org = { ...i.org, licentieStart: correctie?.licentieStart ?? i.org.licentieStart }
   const { nu, vorig } = periodesVoor(i.keuze, org, vandaag)
   const clienten = { nu: telClienten(i.clienten, nu), vorig: telClienten(i.clienten, vorig) }
   const professionals = { nu: telProfessionals(i.professionals, nu, vandaag), vorig: telProfessionals(i.professionals, vorig, vandaag) }
@@ -54,6 +60,8 @@ export function maakRegel(i: RegelInvoer): OrgRegel {
     status: org.status,
     licentietype: org.licentietype,
     licentieStart: org.licentieStart,
+    licentieStartAangepast: !!correctie?.licentieStart,
+    licentieStartPlatform: i.org.licentieStart,
     product,
     productAangepast: !!correctie?.product,
     groep: groepVan(product),

@@ -423,3 +423,4 @@ tr.inactive-row td:first-child, tr.inactive-row td:nth-child(2) { color: var(--m
 .org-keuzes { border: 1px solid var(--line); border-radius: var(--radius); padding: 8px 14px 10px; margin: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 0 12px; }
 .org-keuzes legend { font-weight: 650; font-size: 12.5px; padding: 0 6px; }
 .org-keuzes .muted { grid-column: 1 / -1; margin-top: 4px; }
+.link-btn.org-verplaats { font-size: 12px; margin-top: 2px; }

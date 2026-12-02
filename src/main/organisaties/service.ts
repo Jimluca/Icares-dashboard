@@ -1,7 +1,7 @@
 // Organisaties en verbruik: verbindt kluis, tunnel, gegevensbron, klantmappen, correcties en prijzen.
 // De database wordt alleen gelezen. Met ICARES_ORG_FIXTURE komen de gegevens uit een testbestand.
 import { periodesVoor, vandaagLokaal } from '../../shared/organisaties/periode'
-import { benodigdBereik, maakDetail, maakRegel, maakRegels } from '../../shared/organisaties/samenstellen'
+import { benodigdBereik, maakDetail, maakRegel, maakRegels, metGeldendeStart } from '../../shared/organisaties/samenstellen'
 import type { OrgCorrectie, OrgDetail, OrgOverzicht, PeriodeKeuze } from '../../shared/organisaties/types'
 import { dbLogin, ensureOpen, tunnel } from '../db/service'
 import { connect } from '../ipi/db'
@@ -52,7 +52,7 @@ export async function overzicht(s: VaultSession, keuze: PeriodeKeuze): Promise<O
   const f = bestanden()
   return metBron(s, async (b) => {
     const orgs = await b.organisaties()
-    const clienten = await b.nieuweClienten(benodigdBereik(orgs, keuze, vandaag))
+    const clienten = await b.nieuweClienten(benodigdBereik(metGeldendeStart(orgs, f.correcties), keuze, vandaag))
     const professionals = await b.professionals()
     const info = await b.info()
     const regels = maakRegels({ orgs, clienten, professionals, correcties: f.correcties, onderwijsMappen: f.mappen, tabel: f.tabel, keuze, vandaag })
@@ -66,7 +66,7 @@ export async function detail(s: VaultSession, orgId: number, keuze: PeriodeKeuze
   return metBron(s, async (b) => {
     const org = (await b.organisaties()).find((o) => o.id === orgId)
     if (!org) throw new Error('Deze organisatie staat niet (meer) in het platform.')
-    const { nu, vorig } = periodesVoor(keuze, org, vandaag)
+    const { nu, vorig } = periodesVoor(keuze, metGeldendeStart([org], f.correcties)[0], vandaag)
     const bereik = { van: vorig.van, tot: nu.tot }
     const clienten = (await b.nieuweClienten(bereik)).filter((c) => c.orgId === orgId)
     const professionals = (await b.professionals()).filter((p) => p.orgId === orgId)

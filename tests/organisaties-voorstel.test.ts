@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { instrumentInfo } from '../src/shared/organisaties/instrumenten'
 import type { OrgRij } from '../src/shared/organisaties/types'
-import { compact, groepVan, pastBijKlantmap, productUitLicentietype, voorstelAfgenomen, voorstelProduct } from '../src/shared/organisaties/voorstel'
+import { compact, groepVan, naarGroep, pastBijKlantmap, productUitLicentietype, voorstelAfgenomen, voorstelProduct } from '../src/shared/organisaties/voorstel'
 
 const org = (p: Partial<OrgRij>): OrgRij => ({ id: 500, naam: 'Zorg BV', status: 'active', licentietype: 'normal', licentieStart: null, ipiPrijs: false, ...p })
 const MAPPEN = ['1.Overzichten IPO', 'Albeda College', 'Liemerscollege', 'Inholland', 'Argo', 'Dr Leo Kannerhuis']
@@ -108,6 +108,23 @@ describe('voorstel afgenomen aantal', () => {
     expect(groepVan('ipi')).toBe('professional')
     expect(groepVan('intern')).toBe('overig')
     expect(groepVan(null)).toBe('overig')
+  })
+})
+
+describe('verplaatsen naar Onderwijs of Professional', () => {
+  it('naar Professional: voorgesteld professional-product, anders IP Standaard; andere aanpassingen blijven', () => {
+    expect(naarGroep(null, 'ip-onderwijs', 'professional')).toEqual({ product: 'ip-standaard' })
+    expect(naarGroep({ product: 'ip-onderwijs', pakket: 'basis', instrumenten: ['CUBE8'], afgenomen: 300 }, 'ip-mee', 'professional')).toEqual({
+      pakket: 'basis',
+      instrumenten: ['CUBE8'],
+      afgenomen: 300
+    })
+  })
+
+  it('naar Onderwijs; terug naar het voorstel = geen productcorrectie meer', () => {
+    expect(naarGroep(null, 'ip-standaard', 'onderwijs')).toEqual({ product: 'ip-onderwijs' })
+    expect(naarGroep({ product: 'ip-standaard' }, 'ip-onderwijs', 'onderwijs')).toBeNull()
+    expect(naarGroep({ product: 'ip-standaard', licentieStart: '2026-01-01' }, 'ip-onderwijs', 'onderwijs')).toEqual({ licentieStart: '2026-01-01' })
   })
 })
 

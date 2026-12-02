@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { INGEBOUWDE_PRIJZEN } from '../src/shared/prijzen/catalogus'
-import { benodigdBereik, INDICATIE, maakDetail, maakRegels, type LijstInvoer } from '../src/shared/organisaties/samenstellen'
+import { benodigdBereik, INDICATIE, maakDetail, maakRegels, metGeldendeStart, type LijstInvoer } from '../src/shared/organisaties/samenstellen'
 import type { ClientDag, OrgRij, ProfRij } from '../src/shared/organisaties/types'
 import { buitenPakket, pakketInhoud } from '../src/shared/organisaties/instrumenten'
 
@@ -64,6 +64,16 @@ describe('lijst samenstellen', () => {
     expect(zorg.voorstel).toEqual({ product: 'ip-standaard', afgenomen: 10 })
     expect(zorg.extra).toMatchObject({ teVeel: 140, keer: 2, bedragCenten: 50000 })
     expect(solo.extra).toEqual({ soort: 'geen-prijs', clienten: 30, afgenomen: 25, teVeel: 5 })
+  })
+
+  it('aangepaste begindatum van de licentie', () => {
+    const correcties = { 20: { licentieStart: '2025-08-01', door: 'Test', op: 'x' } }
+    const r = maakRegels(invoer({ correcties }))
+    const zorg = r[2]
+    expect(zorg).toMatchObject({ licentieStart: '2025-08-01', licentieStartAangepast: true, licentieStartPlatform: '2020-03-01' })
+    expect(zorg.periode).toEqual({ van: '2026-08-01', tot: '2027-08-01' })
+    expect(r[0].licentieStartAangepast).toBe(false)
+    expect(metGeldendeStart(orgs, correcties).find((o) => o.id === 20)?.licentieStart).toBe('2025-08-01')
   })
 
   it('eigen periode voor iedereen gelijk', () => {

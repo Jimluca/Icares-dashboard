@@ -278,6 +278,21 @@ try {
   await main.getByRole('button', { name: 'Terug naar de lijst' }).click()
   await main.locator('thead').getByText(`Nieuwe cliënten aug ${Y - 1} – jul ${Y}`).waitFor()
   ok('lijst houdt zijn eigen periode', true)
+
+  // Verplaatsen: Albeda van Onderwijs naar Professional en terug (pakket blijft staan)
+  const albedaR = () => main.locator('tr', { has: page.getByRole('button', { name: 'Albeda', exact: true }) })
+  await albedaR().getByRole('button', { name: 'Naar Professional' }).click()
+  await main.getByText('Geen organisaties in deze groep.').waitFor()
+  const c3 = leesCorrecties()['10']
+  ok('naar Professional: product IP Standaard, pakket blijft', c3?.product === 'ip-standaard' && c3?.pakket === 'basis', JSON.stringify(c3))
+  await tab('Professional').click()
+  ok('Albeda staat nu bij Professional', (await namen()).includes('Albeda') && (await albedaR().innerText()).includes('IP Standaard'))
+  await albedaR().getByRole('button', { name: 'Naar Onderwijs' }).click()
+  await main.getByRole('tab', { name: 'Professional (3)', exact: true }).waitFor()
+  const c4 = leesCorrecties()['10']
+  ok('terug naar Onderwijs: geen productcorrectie meer, pakket blijft', c4?.product === undefined && c4?.pakket === 'basis', JSON.stringify(c4))
+  await tab('Onderwijs').click()
+  ok('Albeda weer bij Onderwijs', JSON.stringify(await namen()) === '["Albeda"]')
 } catch (e) {
   fails++
   console.log('Afgebroken:', e.message.split('\n')[0])

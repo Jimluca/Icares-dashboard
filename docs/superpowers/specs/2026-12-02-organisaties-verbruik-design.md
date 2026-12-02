@@ -248,10 +248,19 @@ echte database voegen we die types toe aan de lijst.
   - pakket (Nog niet ingevuld, Basis, Groot, Compleet); bij Basis vink je de instrumenten en modules aan (de lijst
     uit de prijscatalogus, plus Skills Match);
   - mag gebruiken (getal, leeg = voorstel, met de uitleg "Solo: 12, 25 of 50");
+  - **licentiejaar begint op** (datum; leeg = de startdatum uit het platform, die erbij staat). Het licentiejaar
+    rekent dan met deze datum; in het detailscherm staat "aangepast" achter het licentiejaar;
   - het voorstel ter vergelijking, en wie het het laatst heeft aangepast en wanneer.
 
   Knoppen: **Opslaan**, **Alles terug naar voorstel** en **Annuleren**. Wat op "voorstel" of "niet ingevuld" staat,
   wordt niet opgeslagen; staat alles zo, dan verdwijnt de organisatie uit het correctiebestand.
+
+### Verplaatsen tussen Onderwijs en Professional
+
+In de lijst (onder het product) en in het detailscherm (naast Aanpassen) staat een knop **Naar Professional** of
+**Naar Onderwijs**. Die zet het product om (naar Onderwijs: IP Onderwijs; naar Professional: het voorgestelde
+professional-product, anders IP Standaard) en laat de andere aanpassingen (pakket, mag gebruiken, licentiestart)
+staan. Is het nieuwe product gelijk aan het voorstel, dan wordt alleen de productcorrectie weggehaald.
 
 ### Meldingen
 
@@ -283,6 +292,7 @@ Elk veld is optioneel; wat ontbreekt, volgt het voorstel (of is "niet ingevuld")
 - `afgenomen`: een geheel getal ≥ 0.
 - `pakket`: `basis`, `groot` of `compleet`.
 - `instrumenten`: alleen bij `basis`; namen uit de prijscatalogus (`INSTRUMENTEN`, `IP_MODULES`) en "Skills Match".
+- `licentieStart`: begindatum van de licentie (`YYYY-MM-DD`), als die in het platform niet klopt.
 - Je slaat **per organisatie** op. Het dashboard leest het bestand opnieuw, werkt alleen die ene organisatie bij en
   schrijft het geheel weg via een tijdelijk bestand, met een `.bak` van de vorige versie.
 - **Conflict**: het scherm stuurt de `op` mee van de correctie zoals die bij het openen was (of `null`). Is die in

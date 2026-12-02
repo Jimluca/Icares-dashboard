@@ -1,6 +1,6 @@
 // Voorstel voor het product en het afgenomen aantal cliënten van een organisatie. Zuivere code.
 // De gebruiker kan elk voorstel corrigeren; die correcties staan in het gedeelde bestand.
-import type { OrgGroep, OrgProduct, OrgRij } from './types'
+import type { CorrectieInvoer, OrgGroep, OrgProduct, OrgRij } from './types'
 
 /**
  * Product op grond van het licentietype uit het platform.
@@ -79,4 +79,20 @@ export function groepVan(product: OrgProduct | null): OrgGroep {
   if (product === 'ip-onderwijs') return 'onderwijs'
   if (product === null || product === 'intern') return 'overig'
   return 'professional'
+}
+
+/**
+ * De correctie om een organisatie naar Onderwijs of Professional te verplaatsen; andere aanpassingen blijven staan.
+ * Naar Onderwijs = IP Onderwijs. Naar Professional = het voorgestelde product als dat een professional-product is,
+ * anders IP Standaard. Is het nieuwe product gelijk aan het voorstel, dan hoeft het product niet als correctie.
+ */
+export function naarGroep(huidig: CorrectieInvoer | null, voorstel: OrgProduct | null, doel: 'onderwijs' | 'professional'): CorrectieInvoer | null {
+  const product: OrgProduct = doel === 'onderwijs' ? 'ip-onderwijs' : voorstel && groepVan(voorstel) === 'professional' ? voorstel : 'ip-standaard'
+  const uit: CorrectieInvoer = {}
+  if (huidig?.afgenomen !== undefined) uit.afgenomen = huidig.afgenomen
+  if (huidig?.pakket !== undefined) uit.pakket = huidig.pakket
+  if (huidig?.instrumenten !== undefined) uit.instrumenten = huidig.instrumenten
+  if (huidig?.licentieStart !== undefined) uit.licentieStart = huidig.licentieStart
+  if (product !== voorstel) uit.product = product
+  return Object.keys(uit).length ? uit : null
 }

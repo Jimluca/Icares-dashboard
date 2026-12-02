@@ -81,6 +81,11 @@ describe('invoer controleren', () => {
     expect(() => controleerInvoer({ pakket: 'basis', instrumenten: ['Toverbal'] })).toThrow(/instrument/)
   })
 
+  it('begindatum van de licentie', () => {
+    expect(controleerInvoer({ licentieStart: '2026-03-01' })).toEqual({ licentieStart: '2026-03-01' })
+    expect(() => controleerInvoer({ licentieStart: '2026-02-30' })).toThrow(/begindatum/)
+  })
+
   it('alleen een pakket opslaan (product blijft voorstel)', () => {
     const c = slaCorrectieOp(sales, 12, { pakket: 'groot' }, null, 'Jim', new Date('2026-12-02T10:00:00.000Z'))
     expect(c).toEqual({ pakket: 'groot', door: 'Jim', op: '2026-12-02T10:00:00.000Z' })

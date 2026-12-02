@@ -3,6 +3,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { PAKKET_KEUZES } from '../../shared/organisaties/instrumenten'
+import { isDag } from '../../shared/organisaties/periode'
 import { ORG_PRODUCTEN, PAKKET_NAMEN, type CorrectieInvoer, type OrgCorrectie, type OrgPakket, type OrgProduct } from '../../shared/organisaties/types'
 
 export const KLANTEN_MAP = path.join('01 Klanten', 'Icares Professional')
@@ -35,7 +36,7 @@ const leeg = (v: unknown): boolean => v === undefined || v === null || v === ''
 /** Controleert een correctie (van het scherm of uit het bestand). Geeft null als er niets is aangepast. */
 export function controleerInvoer(c: unknown): CorrectieInvoer | null {
   if (c === null || c === undefined) return null
-  const x = c as { product?: unknown; afgenomen?: unknown; pakket?: unknown; instrumenten?: unknown }
+  const x = c as { product?: unknown; afgenomen?: unknown; pakket?: unknown; instrumenten?: unknown; licentieStart?: unknown }
   const uit: CorrectieInvoer = {}
   if (!leeg(x.product)) {
     if (!isProduct(x.product)) throw new Error('Kies een geldig product.')
@@ -55,6 +56,10 @@ export function controleerInvoer(c: unknown): CorrectieInvoer | null {
     }
     // Instrumenten horen alleen bij een Basispakket
     if (uit.pakket === 'basis' && x.instrumenten.length) uit.instrumenten = PAKKET_KEUZES.filter((k) => (x.instrumenten as string[]).includes(k))
+  }
+  if (!leeg(x.licentieStart)) {
+    if (!isDag(x.licentieStart)) throw new Error('Vul een geldige begindatum van de licentie in.')
+    uit.licentieStart = x.licentieStart
   }
   return Object.keys(uit).length ? uit : null
 }

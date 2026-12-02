@@ -19,7 +19,7 @@ import {
   type Telling
 } from '../../shared/organisaties/types'
 import { verandering } from '../../shared/organisaties/verbruik'
-import { voorstelAfgenomen } from '../../shared/organisaties/voorstel'
+import { naarGroep, voorstelAfgenomen } from '../../shared/organisaties/voorstel'
 import { STATUS_LABEL } from '../../shared/people'
 import { euroTekst } from '../../shared/prijzen/bereken'
 import { api, unwrap } from './api'
@@ -260,6 +260,9 @@ export function Organisaties() {
                         voorstel
                       </span>
                     )}
+                    <div>
+                      <VerplaatsKnop r={r} klein onKlaar={() => void laad(keuze)} />
+                    </div>
                   </td>
                   <td className="right strong">{r.clienten.nu}</td>
                   <td className="right">{r.clienten.vorig}</td>
@@ -398,10 +401,13 @@ function OrgDetailScherm({ orgId, keuze: lijstKeuze, onTerug }: { orgId: number;
                 {r.status && <> · status {r.status}</>}
               </span>
             </div>
-            <button className="btn" onClick={() => setAanpassen(true)}>
-              <Icon name="edit" />
-              Aanpassen
-            </button>
+            <div className="row-wrap">
+              <VerplaatsKnop r={r} onKlaar={() => void laad()} />
+              <button className="btn" onClick={() => setAanpassen(true)}>
+                <Icon name="edit" />
+                Aanpassen
+              </button>
+            </div>
           </header>
           <PeriodeKiezer
             keuze={keuze}
@@ -435,7 +441,9 @@ function OrgDetailScherm({ orgId, keuze: lijstKeuze, onTerug }: { orgId: number;
             </div>
             <div>
               <span className="field-label">{d.eigenPeriode ? 'Periode' : 'Licentiejaar'}</span>
-              <span>{periodeVol(r.periode)}</span>
+              <span>
+                {periodeVol(r.periode)} {!d.eigenPeriode && r.licentieStartAangepast && <span className="tag">aangepast</span>}
+              </span>
             </div>
             <div>
               <span className="field-label">Vergeleken met</span>
@@ -481,6 +489,30 @@ function OrgDetailScherm({ orgId, keuze: lijstKeuze, onTerug }: { orgId: number;
         </>
       )}
     </div>
+  )
+}
+
+/** Knop om een organisatie naar de andere groep te verplaatsen: van Onderwijs naar Professional en andersom. */
+function VerplaatsKnop({ r, onKlaar, klein }: { r: OrgRegel; onKlaar: () => void; klein?: boolean }) {
+  const act = useAction()
+  const [bezig, setBezig] = useState(false)
+  if (r.groep !== 'onderwijs' && r.groep !== 'professional') return null
+  const doel = r.groep === 'onderwijs' ? 'professional' : 'onderwijs'
+  const naam = doel === 'onderwijs' ? 'Onderwijs' : 'Professional'
+  const klik = async (e: { stopPropagation: () => void }): Promise<void> => {
+    e.stopPropagation() // niet ook de organisatie openen
+    setBezig(true)
+    const ok = await act(
+      () => unwrap(api.orgAanpassen(r.id, naarGroep(r.correctie, r.voorstel.product, doel), r.correctie?.op ?? null)).then(() => true),
+      `${r.naam} staat nu bij ${naam}.`
+    )
+    setBezig(false)
+    if (ok) onKlaar()
+  }
+  return (
+    <button className={klein ? 'link-btn org-verplaats' : 'btn'} disabled={bezig} onClick={(e) => void klik(e)} title={`Verplaats ${r.naam} naar ${naam}`}>
+      Naar {naam}
+    </button>
   )
 }
 
@@ -711,6 +743,7 @@ function Aanpassen({ regel, onClose, onOpgeslagen }: { regel: OrgRegel; onClose:
   const [aantal, setAantal] = useState(typeof c?.afgenomen === 'number' ? String(c.afgenomen) : '')
   const [pakket, setPakket] = useState<OrgPakket | ''>(c?.pakket ?? '')
   const [gekozen, setGekozen] = useState<string[]>(c?.instrumenten ?? [])
+  const [start, setStart] = useState(c?.licentieStart ?? '')
   const [bezig, setBezig] = useState(false)
   const act = useAction()
   const geldend = product || regel.voorstel.product
@@ -737,7 +770,8 @@ function Aanpassen({ regel, onClose, onOpgeslagen }: { regel: OrgRegel; onClose:
             ...(product ? { product } : {}),
             ...(aantal.trim() ? { afgenomen: Number(aantal.trim()) } : {}),
             ...(pakket ? { pakket } : {}),
-            ...(pakket === 'basis' && gekozen.length ? { instrumenten: gekozen } : {})
+            ...(pakket === 'basis' && gekozen.length ? { instrumenten: gekozen } : {}),
+            ...(start ? { licentieStart: start } : {})
           }
           void opslaan(Object.keys(invoer).length ? invoer : null, 'Opgeslagen.')
         }}
@@ -787,6 +821,14 @@ function Aanpassen({ regel, onClose, onOpgeslagen }: { regel: OrgRegel; onClose:
           />
         </label>
         <span className="muted small">Zoals in de licentie staat. Leeg = voorstel. Solo: 12, 25 of 50.</span>
+        <label className="field">
+          <span>Licentiejaar begint op</span>
+          <input type="date" value={start} onChange={(e) => setStart(e.target.value)} />
+        </label>
+        <span className="muted small">
+          Leeg = zoals in het platform (
+          {regel.licentieStartPlatform ? `${datumTekst(regel.licentieStartPlatform)}` : 'geen datum; dan geldt het kalenderjaar'}).
+        </span>
         {ongeldig && <em className="form-error">Vul een heel getal in (0 of meer).</em>}
         <p className="muted small">
           Voorstel: {regel.voorstel.product ? PRODUCT_NAMEN[regel.voorstel.product] : 'Nog indelen'}

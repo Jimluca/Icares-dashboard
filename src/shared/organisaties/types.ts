@@ -92,6 +92,8 @@ export interface CorrectieInvoer {
   pakket?: OrgPakket
   /** Bij Basis: de gekozen instrumenten en modules (namen uit de prijscatalogus, plus "Skills Match"). */
   instrumenten?: string[]
+  /** Begindatum van de licentie (YYYY-MM-DD), als die in het platform niet klopt. */
+  licentieStart?: string
 }
 
 export interface OrgCorrectie extends CorrectieInvoer {
@@ -143,7 +145,11 @@ export interface OrgRegel {
   naam: string
   status: string | null
   licentietype: string | null
+  /** De begindatum die geldt (aangepast, of uit het platform). */
   licentieStart: string | null
+  licentieStartAangepast: boolean
+  /** De begindatum zoals die in het platform staat. */
+  licentieStartPlatform: string | null
   /** null = Nog indelen */
   product: OrgProduct | null
   productAangepast: boolean
