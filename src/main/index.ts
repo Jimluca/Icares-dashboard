@@ -788,6 +788,47 @@ const handlers: Handlers = {
       return m365.contact(String(id), way)
     }),
 
+  // mail (Combell-mailbox uit de kluis)
+  mailboxen: () =>
+    wrap(() => {
+      const s = need()
+      const { userId, name } = s.info()
+      const v = voorkeurenVan(userId)
+      return { mailboxen: mailboxen(s.listEntries()).map(({ id, adres, titel }) => ({ id, adres, titel })), laatsteVan: v.laatsteVan, handtekeningen: v.handtekeningen, naam: name }
+    }),
+  mailHandtekening: (adres, tekst) =>
+    wrap(() => {
+      const s = need()
+      const a = String(adres ?? '').trim().toLowerCase()
+      if (!mailboxen(s.listEntries()).some((m) => m.adres === a)) throw new Error('Onbekende mailbox.')
+      bewaarHandtekening(s.info().userId, a, String(tekst ?? ''))
+    }),
+  mailBijlageKiezen: () =>
+    wrap(async () => {
+      need()
+      const r = await dialog.showOpenDialog(win!, { title: 'Bijlagen kiezen', properties: ['openFile', 'multiSelections'] })
+      if (r.canceled) return []
+      return r.filePaths.map((p) => {
+        const pad = path.resolve(p)
+        gekozenBijlagen.add(pad.toLowerCase())
+        return { pad, naam: path.basename(pad), aan: true, grootte: fs.statSync(pad).size }
+      })
+    }),
+  mailVersturen: (concept) =>
+    wrap(async () => {
+      const s = need()
+      const c = (concept ?? {}) as MailConcept
+      const box = mailboxen(s.listEntries()).find((m) => m.id === String(c.van ?? ''))
+      if (!box) throw new Error(GEEN_MAILBOX)
+      const bijlagen = controleerBijlagen(Array.isArray(c.bijlagen) ? c.bijlagen.map(String) : [], (p) => magBijlage(s, p))
+      const { userId, name } = s.info()
+      const r = await verstuur(box, name, c, bijlagen, { testMap: mailTestMap() })
+      bewaarLaatsteVan(userId, box.id)
+      audit(name, 'mail verstuurd', 0, `van ${box.adres} aan ${r.ontvangers.join(', ')}: ${String(c.onderwerp ?? '').trim()}${bijlagen.length ? ` [${bijlagen.map((b) => b.naam).join(', ')}]` : ''}`)
+      return r
+    }),
+
+
   prijzenLaden: () =>
     wrap(() => {
       needOffertes()
@@ -827,45 +868,6 @@ const handlers: Handlers = {
       if (hoe === 'map') return void shell.showItemInFolder(p)
       const fout = await shell.openPath(p)
       if (fout) throw new Error(`Openen lukte niet: ${fout}`)
-    }),
-
-  mailboxen: () =>
-    wrap(() => {
-      const s = need()
-      const { userId, name } = s.info()
-      const v = voorkeurenVan(userId)
-      return { mailboxen: mailboxen(s.listEntries()).map(({ id, adres, titel }) => ({ id, adres, titel })), laatsteVan: v.laatsteVan, handtekeningen: v.handtekeningen, naam: name }
-    }),
-  mailHandtekening: (adres, tekst) =>
-    wrap(() => {
-      const s = need()
-      const a = String(adres ?? '').trim().toLowerCase()
-      if (!mailboxen(s.listEntries()).some((m) => m.adres === a)) throw new Error('Onbekende mailbox.')
-      bewaarHandtekening(s.info().userId, a, String(tekst ?? ''))
-    }),
-  mailBijlageKiezen: () =>
-    wrap(async () => {
-      need()
-      const r = await dialog.showOpenDialog(win!, { title: 'Bijlagen kiezen', properties: ['openFile', 'multiSelections'] })
-      if (r.canceled) return []
-      return r.filePaths.map((p) => {
-        const pad = path.resolve(p)
-        gekozenBijlagen.add(pad.toLowerCase())
-        return { pad, naam: path.basename(pad), aan: true, grootte: fs.statSync(pad).size }
-      })
-    }),
-  mailVersturen: (concept) =>
-    wrap(async () => {
-      const s = need()
-      const c = (concept ?? {}) as MailConcept
-      const box = mailboxen(s.listEntries()).find((m) => m.id === String(c.van ?? ''))
-      if (!box) throw new Error(GEEN_MAILBOX)
-      const bijlagen = controleerBijlagen(Array.isArray(c.bijlagen) ? c.bijlagen.map(String) : [], (p) => magBijlage(s, p))
-      const { userId, name } = s.info()
-      const r = await verstuur(box, name, c, bijlagen, { testMap: mailTestMap() })
-      bewaarLaatsteVan(userId, box.id)
-      audit(name, 'mail verstuurd', 0, `van ${box.adres} aan ${r.ontvangers.join(', ')}: ${String(c.onderwerp ?? '').trim()}${bijlagen.length ? ` [${bijlagen.map((b) => b.naam).join(', ')}]` : ''}`)
-      return r
     }),
 
   getSettings: () => settingsView(),
