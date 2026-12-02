@@ -1,12 +1,12 @@
-// Mailen via een Combell-mailbox uit de kluis: versturen met SMTP en een kopie in de map Verzonden zetten met IMAP,
-// zodat de mail ook in Outlook bij Verzonden items staat. Wachtwoorden blijven in het hoofdproces.
+// Mailen via Combell: versturen met SMTP en een kopie in de map Verzonden zetten met IMAP, zodat de mail ook in
+// Outlook bij Verzonden items staat. Wachtwoorden blijven in het hoofdproces.
 import { randomUUID } from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 import { ImapFlow } from 'imapflow'
 import nodemailer from 'nodemailer'
 import MailComposer from 'nodemailer/lib/mail-composer'
-import { adressen, MAX_BIJLAGEN_BYTES, naamVan, type Mailbox, type MailConcept, type MailUitkomst } from '../../shared/mail'
+import { adressen, eigenId, GEDEELDE_ADRESSEN, MAX_BIJLAGEN_BYTES, naamVan, type Mailbox, type MailConcept, type MailUitkomst } from '../../shared/mail'
 import type { Entry } from '../../shared/types'
 
 export const SMTP_HOST = 'smtp-auth.mailprotect.be'
@@ -17,20 +17,39 @@ export interface MailboxLogin extends Mailbox {
   pass: string
 }
 
-const EMAIL = /^[^\s@<>,;"]+@[^\s@<>,;"]+\.[^\s@<>,;"]+$/
-
-/** Een Combell-mailbox in de kluis: "Combell" of "mailprotect" in de titel of een URL, een e-mailadres als gebruikersnaam en een wachtwoord. */
-export function isMailbox(e: Pick<Entry, 'title' | 'urls' | 'username' | 'password'>): boolean {
-  const combell = /combell|mailprotect/i
-  return !!e.password && EMAIL.test((e.username ?? '').trim()) && (combell.test(e.title) || (e.urls ?? []).some((u) => combell.test(u)))
+/**
+ * De gedeelde mailboxen uit de kluis (alleen de adressen in GEDEELDE_ADRESSEN, zoals support@): een vermelding met dat
+ * adres als gebruikersnaam en een wachtwoord. Per adres één (de eerste op titel). `voorkeur`: id van de vermelding die
+ * voorgaat (bijv. de SMTP-vermelding uit de IPI-instellingen).
+ */
+export function gedeeldeMailboxen(vermeldingen: Entry[], voorkeur?: string): MailboxLogin[] {
+  const uit: MailboxLogin[] = []
+  const kandidaten = vermeldingen
+    .filter((e) => !!e.password && GEDEELDE_ADRESSEN.includes((e.username ?? '').trim().toLowerCase()))
+    .sort((a, b) => Number(b.id === voorkeur) - Number(a.id === voorkeur) || a.title.localeCompare(b.title))
+  for (const e of kandidaten) {
+    const adres = e.username!.trim().toLowerCase()
+    if (!uit.some((m) => m.adres === adres)) uit.push({ id: e.id, adres, titel: e.title, soort: 'gedeeld', user: e.username!.trim(), pass: e.password! })
+  }
+  return uit.sort((a, b) => GEDEELDE_ADRESSEN.indexOf(a.adres) - GEDEELDE_ADRESSEN.indexOf(b.adres))
 }
 
-/** Alle mailboxen waar deze gebruiker bij kan, op adres gesorteerd. */
-export function mailboxen(vermeldingen: Entry[]): MailboxLogin[] {
-  return vermeldingen
-    .filter(isMailbox)
-    .map((e) => ({ id: e.id, adres: e.username!.trim().toLowerCase(), titel: e.title, user: e.username!.trim(), pass: e.password! }))
-    .sort((a, b) => a.adres.localeCompare(b.adres) || a.titel.localeCompare(b.titel))
+/** Een zelf gekoppelde mailbox (het wachtwoord is al ontsleuteld). */
+export const eigenMailbox = (adres: string, pass: string): MailboxLogin => {
+  const a = adres.trim().toLowerCase()
+  return { id: eigenId(a), adres: a, titel: 'Eigen mailbox', soort: 'eigen', user: a, pass }
+}
+
+/** Controleert of inloggen op de mailserver lukt (bij het koppelen). Gooit met een leesbare melding als het niet lukt. */
+export async function controleerLogin(box: MailboxLogin, transport?: { verify(): Promise<unknown>; close?(): void }): Promise<void> {
+  const t = transport ?? nodemailer.createTransport({ host: SMTP_HOST, port: 465, secure: true, auth: { user: box.user, pass: box.pass }, connectionTimeout: 20000, greetingTimeout: 20000, socketTimeout: 30000 })
+  try {
+    await t.verify()
+  } catch (e) {
+    throw smtpFout(e, box)
+  } finally {
+    t.close?.()
+  }
 }
 
 export interface BijlageInfo {
@@ -137,7 +156,13 @@ export interface VerstuurHulp {
 export function smtpFout(e: unknown, box: MailboxLogin): Error {
   const err = e as { code?: string; responseCode?: number; message?: string }
   const msg = err?.message ?? String(e)
-  if (err?.code === 'EAUTH' || err?.responseCode === 535) return new Error(`Inloggen op de mailserver van Combell mislukt voor ${box.adres}. Controleer het wachtwoord in de kluis (vermelding "${box.titel}").`)
+  if (err?.code === 'EAUTH' || err?.responseCode === 535) {
+    return new Error(
+      box.soort === 'eigen'
+        ? `Inloggen op de mailserver van Combell mislukt voor ${box.adres}. Klopt het wachtwoord? Is het gewijzigd, koppel het adres dan opnieuw met de +.`
+        : `Inloggen op de mailserver van Combell mislukt voor ${box.adres}. Controleer het wachtwoord in de kluis (vermelding "${box.titel}").`
+    )
+  }
   if (err?.code === 'EENVELOPE') return new Error(`De mailserver weigert een ontvanger: ${msg}`)
   if (['ECONNECTION', 'ETIMEDOUT', 'ESOCKET', 'EDNS'].includes(err?.code ?? '')) return new Error(`De mailserver van Combell is niet bereikbaar (${msg}). Controleer de internetverbinding en probeer het opnieuw.`)
   return new Error(`Versturen mislukt: ${msg}`)

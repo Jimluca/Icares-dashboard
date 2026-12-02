@@ -27,9 +27,9 @@ import { loadSettings, saveSettings } from './settings'
 import { openVault, readVaultFile, VaultError, writeVaultFile, type VaultSession } from './vault/vault'
 import { parseTotp, totpCode } from './vault/totp'
 import * as m365 from './m365/service'
-import { controleerBijlagen, mailboxen, verstuur } from './mail/combell'
-import { bewaarHandtekening, bewaarLaatsteVan, voorkeurenVan } from './mail/voorkeuren'
-import type { MailConcept } from '../shared/mail'
+import { controleerBijlagen, controleerLogin, eigenMailbox, gedeeldeMailboxen, verstuur, type MailboxLogin } from './mail/combell'
+import { bewaarHandtekening, bewaarKoppeling, bewaarLaatsteVan, koppelingenVan, verwijderKoppeling, voorkeurenVan } from './mail/voorkeuren'
+import { MEDEWERKER_ADRESSEN, type MailConcept } from '../shared/mail'
 import { laadPrijzen, slaPrijzenOp } from './prijzen/opslag'
 import { maakDocument } from './documenten/service'
 import { naarPdf } from './documenten/pdf'
@@ -155,8 +155,24 @@ function magBijlage(s: VaultSession, pad: string): boolean {
   return pad.toLowerCase().startsWith(root.toLowerCase() + path.sep)
 }
 
-const GEEN_MAILBOX =
-  'Kies bij Van een mailbox. Staat er nog geen mailbox in de kluis waar jij bij kunt? Dan voegt de super admin bij Wachtwoorden een vermelding toe met "Combell" in de titel, het e-mailadres als gebruikersnaam en het mailwachtwoord.'
+const GEEN_MAILBOX = 'Kies bij Van een mailbox, of koppel je eigen e-mailadres met de + naast Van.'
+
+/** Waarvoor het mailwachtwoord van een gekoppeld adres versleuteld is (zie VaultSession.sealForSelf). */
+const mailDoel = (adres: string): string => `mail:${adres}`
+
+/** De mailboxen van deze gebruiker: support@ uit de kluis en de zelf gekoppelde adressen (wachtwoord ontsleuteld). */
+function mailboxenVan(s: VaultSession): { boxen: MailboxLogin[]; onleesbaar: string[] } {
+  const boxen = gedeeldeMailboxen(s.listEntries(), ipi.ipiConfig(s).smtpEntryId)
+  const onleesbaar: string[] = []
+  for (const k of koppelingenVan(s.info().userId)) {
+    try {
+      boxen.push(eigenMailbox(k.adres, s.openForSelf(k.geheim, mailDoel(k.adres))))
+    } catch {
+      onleesbaar.push(k.adres) // bijv. na een wachtwoordreset door de super admin: opnieuw koppelen
+    }
+  }
+  return { boxen, onleesbaar }
+}
 
 let clipTimer: NodeJS.Timeout | null = null
 let lastCopied = ''
@@ -788,19 +804,51 @@ const handlers: Handlers = {
       return m365.contact(String(id), way)
     }),
 
-  // mail (Combell-mailbox uit de kluis)
+  // mail (Combell: support@ uit de kluis en zelf gekoppelde adressen)
   mailboxen: () =>
     wrap(() => {
       const s = need()
       const { userId, name } = s.info()
       const v = voorkeurenVan(userId)
-      return { mailboxen: mailboxen(s.listEntries()).map(({ id, adres, titel }) => ({ id, adres, titel })), laatsteVan: v.laatsteVan, handtekeningen: v.handtekeningen, naam: name }
+      const { boxen, onleesbaar } = mailboxenVan(s)
+      const gekoppeld = new Set(boxen.filter((b) => b.soort === 'eigen').map((b) => b.adres))
+      return {
+        mailboxen: boxen.map(({ id, adres, titel, soort }) => ({ id, adres, titel, soort })),
+        koppelbaar: MEDEWERKER_ADRESSEN.filter((a) => !gekoppeld.has(a)),
+        opnieuwKoppelen: onleesbaar,
+        laatsteVan: v.laatsteVan,
+        handtekeningen: v.handtekeningen,
+        naam: name
+      }
+    }),
+  mailKoppelen: (adres, wachtwoord) =>
+    wrap(async () => {
+      const s = need()
+      const a = String(adres ?? '').trim().toLowerCase()
+      if (!MEDEWERKER_ADRESSEN.includes(a)) throw new Error('Kies een van de e-mailadressen uit de lijst.')
+      const pass = String(wachtwoord ?? '')
+      if (!pass.trim()) throw new Error('Vul het wachtwoord van de mailbox in.')
+      const box = eigenMailbox(a, pass)
+      if (!mailTestMap()) await controleerLogin(box) // eerst kijken of inloggen lukt
+      const { userId, name } = s.info()
+      bewaarKoppeling(userId, a, s.sealForSelf(pass, mailDoel(a)))
+      bewaarLaatsteVan(userId, box.id)
+      audit(name, 'mailadres gekoppeld', 0, a)
+      return { id: box.id, adres: box.adres, titel: box.titel, soort: box.soort }
+    }),
+  mailOntkoppelen: (adres) =>
+    wrap(() => {
+      const s = need()
+      const a = String(adres ?? '').trim().toLowerCase()
+      const { userId, name } = s.info()
+      verwijderKoppeling(userId, a)
+      audit(name, 'mailadres ontkoppeld', 0, a)
     }),
   mailHandtekening: (adres, tekst) =>
     wrap(() => {
       const s = need()
       const a = String(adres ?? '').trim().toLowerCase()
-      if (!mailboxen(s.listEntries()).some((m) => m.adres === a)) throw new Error('Onbekende mailbox.')
+      if (!mailboxenVan(s).boxen.some((m) => m.adres === a)) throw new Error('Onbekende mailbox.')
       bewaarHandtekening(s.info().userId, a, String(tekst ?? ''))
     }),
   mailBijlageKiezen: () =>
@@ -818,7 +866,7 @@ const handlers: Handlers = {
     wrap(async () => {
       const s = need()
       const c = (concept ?? {}) as MailConcept
-      const box = mailboxen(s.listEntries()).find((m) => m.id === String(c.van ?? ''))
+      const box = mailboxenVan(s).boxen.find((m) => m.id === String(c.van ?? ''))
       if (!box) throw new Error(GEEN_MAILBOX)
       const bijlagen = controleerBijlagen(Array.isArray(c.bijlagen) ? c.bijlagen.map(String) : [], (p) => magBijlage(s, p))
       const { userId, name } = s.info()

@@ -19,8 +19,11 @@ De gebruiker controleert de mail in het venster en drukt zelf op *Versturen* ("z
 
 Eén mailvenster (pop-up) dat overal hetzelfde is:
 
-- **Van**: keuzelijst met de Combell-mailboxen uit de kluis waar deze gebruiker bij kan. Laatst gekozen blijft staan
-  (per dashboardgebruiker, op deze pc).
+- **Van**: keuzelijst met alleen **support@icares.nl** (uit de kluis) en de eigen adressen die deze medewerker heeft
+  gekoppeld. Laatst gekozen blijft staan (per dashboardgebruiker, op deze pc).
+- **+** naast Van: eigen e-mailadres koppelen. Keuze uit hans@, karin@, jordy@, enzo@ en jim@icares.nl
+  (`MEDEWERKER_ADRESSEN`), plus het wachtwoord van die mailbox. Het dashboard test eerst of inloggen lukt. Een gekoppeld
+  adres kan weer ontkoppeld worden (link onder de tekst).
 - **Aan**, **Cc**, **Bcc** (Cc/Bcc pas zichtbaar na een klik). Meerdere adressen gescheiden door komma of puntkomma.
 - **Onderwerp** en een gewoon **tekstvak**.
 - **Handtekening** per mailbox (per gebruiker, op deze pc). Wordt onder de tekst gezet bij het openen en bij het
@@ -32,10 +35,13 @@ Eén mailvenster (pop-up) dat overal hetzelfde is:
 
 ## Achter de schermen
 
-- **Mailbox in de kluis**: een vermelding met "Combell" of "mailprotect" in de titel of een URL, een e-mailadres als
-  gebruikersnaam en een wachtwoord. Gedeelde adressen in een groep voor iedereen, het eigen adres in een eigen groep
-  (de super admin kan altijd bij alle groepen). Alleen de super admin kan kluisvermeldingen toevoegen; hij of de
-  medewerker zelf typt het wachtwoord in, nooit in code of repo.
+- **Gedeelde mailbox (support@)**: een kluisvermelding met `support@icares.nl` als gebruikersnaam en een wachtwoord
+  (de bestaande IPI-vermelding; bij meerdere gaat die uit de IPI-instellingen voor). Andere mailboxen in de kluis
+  verschijnen niet (`GEDEELDE_ADRESSEN`).
+- **Eigen mailbox (de +)**: het wachtwoord wordt met `VaultSession.sealForSelf` versleuteld met de eigen sleutel van de
+  medewerker uit de kluis en bewaard in `mail.json` op deze pc. Alleen die medewerker kan het openen, ook de super
+  admin niet. Na een wachtwoordreset door de super admin (nieuw sleutelpaar) is het onleesbaar: het venster vraagt dan
+  om opnieuw te koppelen. Op een andere pc koppelt de medewerker opnieuw. Wachtwoorden nooit in code of repo.
 - **Versturen**: SMTP `smtp-auth.mailprotect.be:465` (TLS), dezelfde server als de IPI-facturen.
 - **Kopie in Verzonden**: hetzelfde bericht (met Bcc-kop) via IMAP `imap.mailprotect.be:993` in de map met
   special-use `\Sent`, anders een map met een bekende naam (Sent, Sent Items, Verzonden, Verzonden items, ook onder

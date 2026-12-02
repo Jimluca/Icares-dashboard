@@ -2,35 +2,63 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { adressen, aanhef, documentMail, metHandtekening, naamVan, standaardHandtekening, MAX_BIJLAGEN_BYTES } from '../src/shared/mail'
-import { controleerBijlagen, htmlVan, isMailbox, kiesVerzonden, mailboxen, smtpFout, verstuur, type MailboxLogin } from '../src/main/mail/combell'
-import { bewaarHandtekening, bewaarLaatsteVan, voorkeurenVan } from '../src/main/mail/voorkeuren'
+import { adressen, aanhef, documentMail, eigenId, metHandtekening, naamVan, standaardHandtekening, MAX_BIJLAGEN_BYTES, MEDEWERKER_ADRESSEN } from '../src/shared/mail'
+import { controleerBijlagen, controleerLogin, eigenMailbox, gedeeldeMailboxen, htmlVan, kiesVerzonden, smtpFout, verstuur, type MailboxLogin } from '../src/main/mail/combell'
+import { bewaarHandtekening, bewaarKoppeling, bewaarLaatsteVan, koppelingenVan, verwijderKoppeling, voorkeurenVan } from '../src/main/mail/voorkeuren'
+import { createVault, openVault, type VaultFile } from '../src/main/vault/vault'
 import type { Entry } from '../src/shared/types'
 import type { Keuze } from '../src/shared/prijzen/types'
 
 const vermelding = (x: Partial<Entry>): Entry => ({ id: 'id', groupId: 'g', title: '', kind: 'login', urls: [], updatedAt: '', ...x })
 
-describe('mailboxen in de kluis', () => {
-  it('herkent een Combell-mailbox op titel of URL, met e-mailadres en wachtwoord', () => {
-    expect(isMailbox(vermelding({ title: 'Combell – info@icares.nl', username: 'info@icares.nl', password: 'x' }))).toBe(true)
-    expect(isMailbox(vermelding({ title: 'support@icares.nl webmail', urls: ['https://webmail.mailprotect.be'], username: 'support@icares.nl', password: 'x' }))).toBe(true)
-    expect(isMailbox(vermelding({ title: 'combell jim', username: 'jim@icares.nl', password: 'x' }))).toBe(true)
-  })
-  it('geen mailbox: geen Combell, geen e-mailadres of geen wachtwoord', () => {
-    expect(isMailbox(vermelding({ title: 'Mailchimp', username: 'jim@icares.nl', password: 'x' }))).toBe(false)
-    expect(isMailbox(vermelding({ title: 'Combell beheer', username: 'icares', password: 'x' }))).toBe(false)
-    expect(isMailbox(vermelding({ title: 'Combell – info@icares.nl', username: 'info@icares.nl', password: '' }))).toBe(false)
-  })
-  it('geeft adres (kleine letters) en login, op adres gesorteerd', () => {
-    const l = mailboxen([
-      vermelding({ id: '2', title: 'Combell info', username: 'Info@Icares.nl', password: 'p2' }),
-      vermelding({ id: '1', title: 'Combell Jim', username: 'jim@icares.nl', password: 'p1' }),
-      vermelding({ id: '3', title: 'WeFact API', password: 'k' })
+describe('mailboxen', () => {
+  it('uit de kluis alleen support@, wat er verder ook in staat', () => {
+    const l = gedeeldeMailboxen([
+      vermelding({ id: '1', title: 'Combell – info@icares.nl', username: 'info@icares.nl', password: 'x' }),
+      vermelding({ id: '2', title: 'support@icares.nl webmail', username: 'Support@Icares.nl', password: 'p2' }),
+      vermelding({ id: '3', title: 'Combell Jim', username: 'jim@icares.nl', password: 'p1' }),
+      vermelding({ id: '4', title: 'WeFact API', password: 'k' })
     ])
-    expect(l.map((m) => [m.id, m.adres, m.user, m.pass])).toEqual([
-      ['2', 'info@icares.nl', 'Info@Icares.nl', 'p2'],
-      ['1', 'jim@icares.nl', 'jim@icares.nl', 'p1']
-    ])
+    expect(l.map((m) => [m.id, m.adres, m.user, m.pass, m.soort])).toEqual([['2', 'support@icares.nl', 'Support@Icares.nl', 'p2', 'gedeeld']])
+  })
+  it('support@ zonder wachtwoord telt niet; twee vermeldingen: de voorkeur (IPI-instelling) wint', () => {
+    expect(gedeeldeMailboxen([vermelding({ username: 'support@icares.nl', password: '' })])).toEqual([])
+    const twee = [vermelding({ id: 'a', title: 'A support', username: 'support@icares.nl', password: '1' }), vermelding({ id: 'b', title: 'B support', username: 'support@icares.nl', password: '2' })]
+    expect(gedeeldeMailboxen(twee).map((m) => m.id)).toEqual(['a'])
+    expect(gedeeldeMailboxen(twee, 'b').map((m) => m.id)).toEqual(['b'])
+  })
+  it('eigen mailbox: id, adres en login', () => {
+    expect(eigenMailbox(' Jim@Icares.nl ', 'geheim')).toEqual({ id: eigenId('jim@icares.nl'), adres: 'jim@icares.nl', titel: 'Eigen mailbox', soort: 'eigen', user: 'jim@icares.nl', pass: 'geheim' })
+    expect(MEDEWERKER_ADRESSEN).toEqual(['hans@icares.nl', 'karin@icares.nl', 'jordy@icares.nl', 'enzo@icares.nl', 'jim@icares.nl'])
+  })
+  it('koppelen test eerst het inloggen, met een leesbare melding', async () => {
+    let gesloten = false
+    await expect(controleerLogin(eigenMailbox('jim@icares.nl', 'x'), { verify: async () => true, close: () => void (gesloten = true) })).resolves.toBeUndefined()
+    expect(gesloten).toBe(true)
+    const fout = { verify: async () => Promise.reject(Object.assign(new Error('535 Authentication failed'), { code: 'EAUTH' })) }
+    await expect(controleerLogin(eigenMailbox('jim@icares.nl', 'fout'), fout)).rejects.toThrow('Inloggen op de mailserver van Combell mislukt voor jim@icares.nl. Klopt het wachtwoord?')
+  })
+})
+
+describe('eigen mailwachtwoord: alleen voor de gebruiker zelf', () => {
+  const SA = 'super-admin-wachtwoord-123'
+  const PW = 'medewerker-wachtwoord-123'
+  const noSave = (): void => {}
+  function kluis(): VaultFile {
+    let file = createVault('Super Admin', SA, [{ name: 'Algemeen', entries: [] }])
+    const sa = openVault(file, SA, (f) => (file = f))
+    sa.createUser('Karin', 'admin', PW, [], [])
+    return file
+  }
+  it('de gebruiker kan het openen, de super admin en anderen niet', () => {
+    const file = kluis()
+    const karin = openVault(file, PW, noSave)
+    const box = karin.sealForSelf('mail-geheim', 'mail:karin@icares.nl')
+    expect(JSON.stringify(box)).not.toContain('mail-geheim')
+    expect(openVault(file, PW, noSave).openForSelf(box, 'mail:karin@icares.nl')).toBe('mail-geheim')
+    expect(() => openVault(file, SA, noSave).openForSelf(box, 'mail:karin@icares.nl')).toThrow()
+    // Ander doel (ander adres): ook niet
+    expect(() => karin.openForSelf(box, 'mail:jim@icares.nl')).toThrow()
   })
 })
 
@@ -105,7 +133,7 @@ describe('versturen', () => {
   })
   afterEach(() => fs.rmSync(tmp, { recursive: true, force: true }))
 
-  const box: MailboxLogin = { id: 'm1', adres: 'jim@icares.nl', titel: 'Combell Jim', user: 'jim@icares.nl', pass: 'geheim' }
+  const box: MailboxLogin = { id: 'm1', adres: 'jim@icares.nl', titel: 'Combell Jim', soort: 'gedeeld', user: 'jim@icares.nl', pass: 'geheim' }
   const concept = { van: 'm1', aan: 'klant@arbotaal.nl', cc: 'collega@icares.nl', bcc: 'archief@icares.nl', onderwerp: 'Offerte Icares', tekst: 'Beste Jan,\n\nHierbij de offerte.', bijlagen: [] }
 
   function nepTransport() {
@@ -210,5 +238,21 @@ describe('voorkeuren per gebruiker', () => {
     expect(voorkeurenVan('u2', bestand).handtekeningen['info@icares.nl']).toBe('Groet,\nPiet')
     bewaarHandtekening('u1', 'info@icares.nl', '  ', bestand)
     expect(voorkeurenVan('u1', bestand).handtekeningen).toEqual({})
+  })
+
+  it('gekoppelde adressen per gebruiker: toevoegen, vervangen en ontkoppelen', () => {
+    const geheim = { iv: 'i', tag: 't', ct: 'c', epk: 'e' }
+    bewaarKoppeling('u1', 'Jim@Icares.nl', geheim, bestand)
+    bewaarKoppeling('u1', 'hans@icares.nl', geheim, bestand)
+    bewaarKoppeling('u1', 'jim@icares.nl', { ...geheim, ct: 'nieuw' }, bestand)
+    expect(koppelingenVan('u1', bestand).map((k) => [k.adres, k.geheim.ct])).toEqual([
+      ['hans@icares.nl', 'c'],
+      ['jim@icares.nl', 'nieuw']
+    ])
+    expect(koppelingenVan('u2', bestand)).toEqual([])
+    verwijderKoppeling('u1', 'hans@icares.nl', bestand)
+    expect(koppelingenVan('u1', bestand).map((k) => k.adres)).toEqual(['jim@icares.nl'])
+    // Het wachtwoord zelf staat nergens leesbaar in het bestand
+    expect(fs.readFileSync(bestand, 'utf8')).not.toMatch(/wachtwoord|pass/i)
   })
 })

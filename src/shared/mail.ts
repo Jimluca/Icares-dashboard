@@ -1,18 +1,33 @@
-// Mailen vanuit het dashboard via een Combell-mailbox uit de kluis: typen en hulpjes die scherm en hoofdproces delen.
+// Mailen vanuit het dashboard via Combell: typen en hulpjes die scherm en hoofdproces delen.
+// Mailboxen: het gedeelde adres (support@) uit de kluis, plus het eigen adres dat een medewerker zelf koppelt (+).
 import { productInfo } from './prijzen/catalogus'
 import { lange_datum, type Klantgegevens, type Soort } from './prijzen/document'
 import type { Keuze } from './prijzen/types'
 
+/** Gedeelde mailboxen: staan in de kluis (gebruikersnaam = dit adres); iedereen met toegang tot die vermelding mag ze gebruiken. */
+export const GEDEELDE_ADRESSEN = ['support@icares.nl']
+
+/** Adressen die een medewerker zelf kan koppelen met de + in het mailvenster. */
+export const MEDEWERKER_ADRESSEN = ['hans@icares.nl', 'karin@icares.nl', 'jordy@icares.nl', 'enzo@icares.nl', 'jim@icares.nl']
+
+/** Id van een zelf gekoppelde mailbox (gedeelde mailboxen hebben het id van hun kluisvermelding). */
+export const eigenId = (adres: string): string => `eigen:${adres.trim().toLowerCase()}`
+
 /** Een mailbox zoals het scherm hem ziet (zonder wachtwoord). */
 export interface Mailbox {
-  /** Id van de kluisvermelding */
+  /** Id van de kluisvermelding, of eigenId(adres) voor een zelf gekoppeld adres */
   id: string
   adres: string
   titel: string
+  soort: 'gedeeld' | 'eigen'
 }
 
 export interface MailboxenView {
   mailboxen: Mailbox[]
+  /** Adressen die deze gebruiker nog kan koppelen met de + */
+  koppelbaar: string[]
+  /** Zelf gekoppelde adressen die niet meer te openen zijn (bijv. na een wachtwoordreset): opnieuw koppelen */
+  opnieuwKoppelen: string[]
   /** Laatst gekozen mailbox (id) van deze gebruiker op deze pc */
   laatsteVan?: string
   /** Handtekening per mailboxadres (van deze gebruiker op deze pc) */

@@ -1,5 +1,5 @@
 // Het mailvenster: overal hetzelfde (Nieuwe mail, mailen naar de klant, offerte of licentie mailen).
-// Versturen gaat via een Combell-mailbox uit de kluis; het hoofdproces zet een kopie in Verzonden.
+// Versturen gaat via een Combell-mailbox (support@ uit de kluis of een zelf gekoppeld adres); het hoofdproces zet een kopie in Verzonden.
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { metHandtekening, standaardHandtekening, type MailBijlage, type MailboxenView, type MailStart, type MailUitkomst } from '../../shared/mail'
 import { api, unwrap } from './api'
@@ -42,6 +42,9 @@ function MailVenster({ start, onClose }: { start: MailStart; onClose: () => void
   const [bezig, setBezig] = useState(false)
   const [klaar, setKlaar] = useState<MailUitkomst | null>(null)
   const [gewijzigd, setGewijzigd] = useState(false)
+  /** Het paneel "eigen e-mailadres koppelen" (de +) */
+  const [koppel, setKoppel] = useState<{ adres: string; wachtwoord: string } | null>(null)
+  const [koppelBezig, setKoppelBezig] = useState(false)
   const vorige = useRef<string | undefined>(undefined)
   const act = useAction()
   const toast = useToast()
@@ -58,16 +61,37 @@ function MailVenster({ start, onClose }: { start: MailStart; onClose: () => void
     vorige.current = h
   }
 
+  /** Mailboxen (opnieuw) ophalen en `kies` selecteren, anders de laatst gebruikte, anders de eerste. */
+  const laad = async (kies?: string): Promise<void> => {
+    const r = await api.mailboxen()
+    if (!r.ok) return setLaadFout(r.error)
+    const v = r.value
+    setView(v)
+    const id = [kies, v.laatsteVan].find((x) => x && v.mailboxen.some((m) => m.id === x)) ?? v.mailboxen[0]?.id ?? ''
+    setVan(id)
+    zetHandtekening(id ? handtekeningVoor(v, id) : '')
+  }
+
   useEffect(() => {
-    void api.mailboxen().then((r) => {
-      if (!r.ok) return setLaadFout(r.error)
-      const v = r.value
-      setView(v)
-      const id = v.mailboxen.some((m) => m.id === v.laatsteVan) ? v.laatsteVan! : (v.mailboxen[0]?.id ?? '')
-      setVan(id)
-      if (id) zetHandtekening(handtekeningVoor(v, id))
-    })
+    void laad()
   }, [])
+
+  const koppelen = async (): Promise<void> => {
+    if (!koppel?.adres || !koppel.wachtwoord) return
+    setKoppelBezig(true)
+    const m = await act(() => unwrap(api.mailKoppelen(koppel.adres, koppel.wachtwoord)), `${koppel.adres} is gekoppeld`)
+    setKoppelBezig(false)
+    if (!m) return
+    setKoppel(null)
+    await laad(m.id)
+  }
+
+  const ontkoppelen = async (): Promise<void> => {
+    if (box?.soort !== 'eigen') return
+    if (!window.confirm(`${box.adres} ontkoppelen? Het bewaarde wachtwoord wordt van deze pc verwijderd.`)) return
+    const ok = await act(() => unwrap(api.mailOntkoppelen(box.adres)).then(() => true), `${box.adres} is ontkoppeld`)
+    if (ok) await laad()
+  }
 
   const kiesVan = (id: string): void => {
     setVan(id)
@@ -111,7 +135,6 @@ function MailVenster({ start, onClose }: { start: MailStart; onClose: () => void
     onClose()
   }
 
-  const dubbel = (adres: string): boolean => (view?.mailboxen.filter((m) => m.adres === adres).length ?? 0) > 1
   const wijzig = (zet: (v: string) => void) => (e: { target: { value: string } }) => {
     zet(e.target.value)
     setGewijzigd(true)
@@ -137,27 +160,77 @@ function MailVenster({ start, onClose }: { start: MailStart; onClose: () => void
     <Modal title={start.onderwerp ? 'Mail versturen' : 'Nieuwe mail'} onClose={sluit} wide>
       <div className="mail-venster">
         {laadFout && <div className="notice notice-warn">{laadFout}</div>}
-        {view && view.mailboxen.length === 0 && (
+        {view && view.mailboxen.length === 0 && !koppel && <div className="notice notice-warn">Er staat nog geen mailbox klaar. Koppel je eigen e-mailadres met de + naast Van.</div>}
+        {view && view.opnieuwKoppelen.length > 0 && (
           <div className="notice notice-warn">
-            <p>Er staat nog geen Combell-mailbox in de kluis waar jij bij kunt.</p>
-            <p>
-              De super admin voegt die toe bij Wachtwoorden: een vermelding met <strong>Combell</strong> in de titel (bijvoorbeeld "Combell – naam@icares.nl"), het e-mailadres als
-              gebruikersnaam en het mailwachtwoord, in een groep waar jij bij kunt. Gedeelde adressen zoals info@ in een groep voor iedereen.
-            </p>
+            Het bewaarde wachtwoord van {view.opnieuwKoppelen.join(', ')} kan niet meer geopend worden (bijvoorbeeld na een nieuw dashboardwachtwoord). Koppel het adres opnieuw met
+            de +.
           </div>
         )}
-        <label className="field">
+        <div className="field">
           <span>Van</span>
-          <select value={van} onChange={(e) => kiesVan(e.target.value)} disabled={!view?.mailboxen.length}>
-            {!view && <option value="">Mailboxen laden…</option>}
-            {view?.mailboxen.map((m) => (
-              <option key={m.id} value={m.id}>
-                {m.adres}
-                {dubbel(m.adres) ? ` (${m.titel})` : ''}
-              </option>
-            ))}
-          </select>
-        </label>
+          <div className="input-with-btns">
+            <select aria-label="Van" value={van} onChange={(e) => kiesVan(e.target.value)} disabled={!view?.mailboxen.length}>
+              {!view && <option value="">Mailboxen laden…</option>}
+              {view && view.mailboxen.length === 0 && <option value="">Nog geen mailbox</option>}
+              {view?.mailboxen.map((m) => (
+                <option key={m.id} value={m.id}>
+                  {m.adres}
+                </option>
+              ))}
+            </select>
+            <button
+              className="btn"
+              title="Je eigen e-mailadres koppelen"
+              aria-label="E-mailadres koppelen"
+              disabled={!view?.koppelbaar.length || !!koppel}
+              onClick={() => setKoppel({ adres: view?.koppelbaar[0] ?? '', wachtwoord: '' })}
+            >
+              <Icon name="plus" />
+            </button>
+          </div>
+        </div>
+        {koppel && view && (
+          <div className="mail-paneel">
+            <strong>Eigen e-mailadres koppelen</strong>
+            <div className="grid-form">
+              <label className="field">
+                <span>E-mailadres</span>
+                <select value={koppel.adres} onChange={(e) => setKoppel({ ...koppel, adres: e.target.value })}>
+                  {view.koppelbaar.map((a) => (
+                    <option key={a} value={a}>
+                      {a}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="field">
+                <span>Wachtwoord van deze mailbox</span>
+                <input
+                  type="password"
+                  autoComplete="off"
+                  autoFocus
+                  value={koppel.wachtwoord}
+                  onChange={(e) => setKoppel({ ...koppel, wachtwoord: e.target.value })}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') void koppelen()
+                  }}
+                />
+              </label>
+            </div>
+            <p className="muted small">
+              Het dashboard test eerst of inloggen bij Combell lukt. Het wachtwoord wordt op deze pc versleuteld bewaard met jouw kluissleutel: alleen jij kunt het gebruiken.
+            </p>
+            <div className="row-end">
+              <button className="btn btn-sm" onClick={() => setKoppel(null)} disabled={koppelBezig}>
+                Annuleren
+              </button>
+              <button className="btn btn-sm btn-primary" disabled={!koppel.wachtwoord || koppelBezig} onClick={() => void koppelen()}>
+                {koppelBezig ? 'Inloggen testen…' : 'Koppelen'}
+              </button>
+            </div>
+          </div>
+        )}
         <label className="field">
           <span>Aan</span>
           <input value={aan} onChange={wijzig(setAan)} placeholder="naam@organisatie.nl; tweede@organisatie.nl" autoFocus={!start.aan} />
@@ -188,11 +261,18 @@ function MailVenster({ start, onClose }: { start: MailStart; onClose: () => void
         </label>
         {box &&
           (handtekening === null ? (
-            <button className="link-btn mail-links" onClick={() => setHandtekening(view?.handtekeningen[box.adres] ?? standaardHandtekening(view?.naam ?? ''))}>
-              Handtekening voor {box.adres} instellen
-            </button>
+            <div className="mail-links-rij">
+              <button className="link-btn" onClick={() => setHandtekening(view?.handtekeningen[box.adres] ?? standaardHandtekening(view?.naam ?? ''))}>
+                Handtekening voor {box.adres} instellen
+              </button>
+              {box.soort === 'eigen' && (
+                <button className="link-btn" onClick={() => void ontkoppelen()}>
+                  {box.adres} ontkoppelen
+                </button>
+              )}
+            </div>
           ) : (
-            <div className="mail-handtekening">
+            <div className="mail-paneel">
               <label className="field">
                 <span>Handtekening voor {box.adres} (bewaard op deze pc)</span>
                 <textarea rows={5} value={handtekening} onChange={(e) => setHandtekening(e.target.value)} />

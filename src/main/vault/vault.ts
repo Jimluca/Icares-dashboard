@@ -124,6 +124,22 @@ export class VaultSession {
     return (id && all.find((e) => e.id === id)) || all.find((e) => e.title.startsWith(titlePrefix)) || null
   }
 
+  /**
+   * Versleutelt iets dat alleen deze gebruiker weer kan openen (met de eigen sleutel uit de kluis), bijv. het
+   * wachtwoord van de eigen mailbox. Ook de super admin kan het niet lezen. Na een wachtwoordreset door de super
+   * admin (nieuw sleutelpaar) is het onleesbaar en moet het opnieuw.
+   */
+  sealForSelf(plain: string, purpose: string): SealedBox {
+    const r = this.user.record
+    return seal(r.publicKey, Buffer.from(plain, 'utf8'), `self|${r.id}|${purpose}`)
+  }
+
+  /** Opent wat met sealForSelf (zelfde doel) is versleuteld. Gooit als het niet van deze gebruiker is. */
+  openForSelf(box: SealedBox, purpose: string): string {
+    const r = this.user.record
+    return unseal(this.user.privateKey, r.publicKey, box, `self|${r.id}|${purpose}`).toString('utf8')
+  }
+
   // ---------- Beheer (alleen super admin) ----------
 
   setConfig(config: VaultConfig): void {

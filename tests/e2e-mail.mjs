@@ -16,7 +16,7 @@ const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'mail-'))
 const shots = path.join(root, 'test-output')
 fs.mkdirSync(shots, { recursive: true })
 
-// Testkluis: WeFact-sleutel voor de nep-WeFact en twee Combell-mailboxen (geen echte wachtwoorden)
+// Testkluis: WeFact-sleutel voor de nep-WeFact, support@ en nog een mailbox die NIET in de lijst mag (geen echte wachtwoorden)
 execFileSync(
   process.execPath,
   [
@@ -26,8 +26,8 @@ execFileSync(
     PASSWORD,
     JSON.stringify([
       { title: 'WeFact API', password: TEST_SLEUTEL },
-      { title: 'Combell – info@icares.test', username: 'info@icares.test', password: 'nep-1' },
-      { title: 'Mail test', username: 'test@icares.test', password: 'nep-2', urls: ['https://webmail.mailprotect.be'] }
+      { title: 'support@icares.nl webmail', username: 'support@icares.nl', password: 'nep-1' },
+      { title: 'Combell – info@icares.test', username: 'info@icares.test', password: 'nep-2', urls: ['https://webmail.mailprotect.be'] }
     ])
   ],
   { stdio: 'inherit' }
@@ -95,18 +95,34 @@ try {
   await page.getByRole('button', { name: 'Inloggen' }).click()
   await page.getByRole('heading', { name: 'Documenten' }).waitFor()
 
-  // 1. Nieuwe mail vanuit het menu
+  // 1. Nieuwe mail vanuit het menu: alleen support@ uit de kluis
   await page.locator('nav').getByRole('button', { name: 'Nieuwe mail' }).click()
   await venster.getByRole('heading', { name: 'Nieuwe mail' }).waitFor()
-  const van = venster.getByLabel('Van')
-  await page.waitForFunction(() => document.querySelectorAll('[role=dialog] select option').length >= 2)
-  const opties = await van.locator('option').allInnerTexts()
-  ok('Van: beide Combell-mailboxen (titel of URL), geen WeFact', opties.join('|') === 'info@icares.test|test@icares.test', opties.join('|'))
+  const van = venster.getByLabel('Van', { exact: true })
+  const opties = async () => (await van.locator('option').allInnerTexts()).join('|')
+  await van.locator('option', { hasText: 'support@icares.nl' }).waitFor({ state: 'attached' })
+  ok('Van: alleen support@ (andere mailboxen in de kluis niet)', (await opties()) === 'support@icares.nl', await opties())
   const tekst = venster.locator('label.field', { has: page.locator('span:text-is("Tekst")') }).locator('textarea')
   ok('standaardhandtekening staat in de tekst', (await tekst.inputValue()).trim() === 'Met vriendelijke groet,\n\nTest medewerker', JSON.stringify(await tekst.inputValue()))
   const versturen = venster.getByRole('button', { name: 'Versturen' })
   ok('versturen kan pas met Aan en Onderwerp', await versturen.isDisabled())
-  await van.selectOption({ label: 'test@icares.test' })
+
+  // Eigen adres koppelen met de +
+  await venster.getByRole('button', { name: 'E-mailadres koppelen' }).click()
+  const paneel = venster.locator('.mail-paneel')
+  const koppelAdres = paneel.locator('select')
+  const koppelOpties = (await koppelAdres.locator('option').allInnerTexts()).join('|')
+  ok('+ biedt de vijf medewerkeradressen', koppelOpties === 'hans@icares.nl|karin@icares.nl|jordy@icares.nl|enzo@icares.nl|jim@icares.nl', koppelOpties)
+  await koppelAdres.selectOption('jim@icares.nl')
+  await paneel.getByLabel('Wachtwoord van deze mailbox').fill('nep-wachtwoord-jim')
+  await page.screenshot({ path: path.join(shots, 'mail-koppelen.png') })
+  await paneel.getByRole('button', { name: 'Koppelen' }).click()
+  await page.getByText('jim@icares.nl is gekoppeld').waitFor()
+  await van.locator('option', { hasText: 'jim@icares.nl' }).waitFor({ state: 'attached' })
+  ok('na koppelen: support@ en jim@, jim@ gekozen', (await opties()) === 'support@icares.nl|jim@icares.nl' && (await van.locator('option:checked').innerText()) === 'jim@icares.nl', await opties())
+  const mailJson = fs.readFileSync(path.join(tmp, 'mail.json'), 'utf8')
+  ok('mail.json: koppeling bewaard, wachtwoord niet leesbaar', mailJson.includes('"adres": "jim@icares.nl"') && !mailJson.includes('nep-wachtwoord-jim'))
+
   await venster.getByLabel('Aan').fill('klant@voorbeeld.test; Piet <piet@voorbeeld.test>')
   await venster.getByRole('button', { name: 'Cc / Bcc toevoegen' }).click()
   await venster.getByLabel('Bcc').fill('archief@icares.test')
@@ -125,20 +141,23 @@ try {
   await versturen.click()
   await page.getByText(/Mail verstuurd naar klant@voorbeeld\.test, piet@voorbeeld\.test, archief@icares\.test · kopie staat in Verzonden/).waitFor()
   let m = await wachtOpMail(1)
-  ok('losse mail: van, ontvangers, onderwerp en bijlage', m?.van === 'test@icares.test' && m.ontvangers.join(',') === 'klant@voorbeeld.test,piet@voorbeeld.test,archief@icares.test' && m.onderwerp === 'Kennismaking' && m.bijlagen.join(',') === 'Brochure Icares.pdf', JSON.stringify(m))
+  ok('losse mail: van jim@, ontvangers, onderwerp en bijlage', m?.van === 'jim@icares.nl' && m.ontvangers.join(',') === 'klant@voorbeeld.test,piet@voorbeeld.test,archief@icares.test' && m.onderwerp === 'Kennismaking' && m.bijlagen.join(',') === 'Brochure Icares.pdf', JSON.stringify(m))
   ok('losse mail: tekst met handtekening', !!m && m.eml.includes('Leuk je gesproken te hebben.') && m.eml.includes('Test medewerker'))
   ok('venster is dicht na versturen', !(await venster.isVisible()))
 
-  // 2. Handtekening instellen; daarna onthouden (laatste mailbox = test@)
+  // 2. Handtekening instellen; daarna onthouden (laatste mailbox = jim@)
   await page.locator('nav').getByRole('button', { name: 'Nieuwe mail' }).click()
-  await page.waitForFunction(() => document.querySelectorAll('[role=dialog] select option').length >= 2)
-  ok('laatst gekozen mailbox staat weer klaar', (await van.locator('option:checked').innerText()) === 'test@icares.test')
-  await venster.getByRole('button', { name: 'Handtekening voor test@icares.test instellen' }).click()
-  await venster.getByLabel(/Handtekening voor test@icares\.test/).fill('Groet,\nTest medewerker\nIcares B.V.')
+  await van.locator('option', { hasText: 'jim@icares.nl' }).waitFor({ state: 'attached' })
+  ok('laatst gekozen mailbox staat weer klaar', (await van.locator('option:checked').innerText()) === 'jim@icares.nl')
+  await venster.getByRole('button', { name: 'E-mailadres koppelen' }).click()
+  ok('+ biedt jim@ niet nog een keer', !(await venster.locator('.mail-paneel select').locator('option').allInnerTexts()).includes('jim@icares.nl'))
+  await venster.locator('.mail-paneel').getByRole('button', { name: 'Annuleren' }).click()
+  await venster.getByRole('button', { name: 'Handtekening voor jim@icares.nl instellen' }).click()
+  await venster.getByLabel(/Handtekening voor jim@icares\.nl/).fill('Groet,\nTest medewerker\nIcares B.V.')
   await venster.getByRole('button', { name: 'Handtekening opslaan' }).click()
   await page.waitForFunction(() => (document.querySelector('[role=dialog] textarea')?.value ?? '').includes('Icares B.V.'))
   ok('nieuwe handtekening in de tekst', (await tekst.inputValue()) === 'Groet,\nTest medewerker\nIcares B.V.', JSON.stringify(await tekst.inputValue()))
-  await van.selectOption({ label: 'info@icares.test' })
+  await van.selectOption({ label: 'support@icares.nl' })
   ok('andere mailbox: andere handtekening', (await tekst.inputValue()) === 'Met vriendelijke groet,\n\nTest medewerker', JSON.stringify(await tekst.inputValue()))
   await venster.getByRole('button', { name: 'Annuleren' }).click()
   ok('annuleren zonder wijzigingen: venster meteen dicht', !(await venster.isVisible()))
@@ -165,7 +184,7 @@ try {
   await main.getByRole('button', { name: 'Mailen naar klant' }).click()
   await venster.getByRole('heading', { name: 'Mail versturen' }).waitFor()
   await page.waitForFunction(() => (document.querySelector('[role=dialog] textarea')?.value ?? '').includes('Icares B.V.'))
-  ok('licentie: laatst verstuurd vanaf test@ (annuleren onthoudt geen keuze)', (await van.locator('option:checked').innerText()) === 'test@icares.test')
+  ok('licentie: laatst verstuurd vanaf jim@ (annuleren onthoudt geen keuze)', (await van.locator('option:checked').innerText()) === 'jim@icares.nl')
   ok('licentie: Aan = factuuradres', (await venster.getByLabel('Aan').inputValue()) === 'factuur@arbotaal.test')
   ok('licentie: onderwerp', (await venster.getByLabel('Onderwerp').inputValue()) === 'Licentie Icares Professional Standaard – Arbotaal B.V.')
   const lic = await tekst.inputValue()
@@ -176,13 +195,28 @@ try {
   await venster.getByRole('button', { name: 'Versturen' }).click()
   await page.getByText(/Mail verstuurd naar factuur@arbotaal\.test/).waitFor()
   m = await wachtOpMail(2)
-  ok('licentiemail: van test@, aan de klant, met het Word-bestand', m?.van === 'test@icares.test' && m.ontvangers.join(',') === 'factuur@arbotaal.test' && m.bijlagen.length === 1 && /^Licentieovk_IPStandaard_Arbotaal B\.V\._.*\.docx$/.test(m.bijlagen[0]), JSON.stringify(m))
+  ok('licentiemail: van jim@, aan de klant, met het Word-bestand', m?.van === 'jim@icares.nl' && m.ontvangers.join(',') === 'factuur@arbotaal.test' && m.bijlagen.length === 1 && /^Licentieovk_IPStandaard_Arbotaal B\.V\._.*\.docx$/.test(m.bijlagen[0]), JSON.stringify(m))
   ok('naar WeFact gingen alleen leesacties', wefact.aanvragen.every((a) => ['debtor:list', 'debtor:show'].includes(`${a.controller}:${a.action}`)))
 
-  // 4. Auditlog: wel van/aan/onderwerp, niet de tekst
+  // 4. Ontkoppelen: daarna weer alleen support@
+  await page.locator('nav').getByRole('button', { name: 'Nieuwe mail' }).click()
+  await van.locator('option', { hasText: 'jim@icares.nl' }).waitFor({ state: 'attached' })
+  page.once('dialog', (d) => void d.accept())
+  await venster.getByRole('button', { name: 'jim@icares.nl ontkoppelen' }).click()
+  await page.getByText('jim@icares.nl is ontkoppeld').waitFor()
+  await van.locator('option', { hasText: 'jim@icares.nl' }).waitFor({ state: 'detached' })
+  ok('na ontkoppelen: alleen support@, en die is gekozen', (await opties()) === 'support@icares.nl' && (await van.locator('option:checked').innerText()) === 'support@icares.nl', await opties())
+  ok('mail.json: geen koppeling meer', Object.values(JSON.parse(fs.readFileSync(path.join(tmp, 'mail.json'), 'utf8')).koppelingen).every((l) => l.length === 0))
+  await venster.getByRole('button', { name: 'Annuleren' }).click()
+
+  // 5. Auditlog: wel van/aan/onderwerp en koppelen, niet de tekst of het wachtwoord
   const log = path.join(tmp, 'local', 'IcaresDashboard', 'logs', 'wijzigingen-personen.csv')
   const regels = fs.existsSync(log) ? fs.readFileSync(log, 'utf8') : ''
-  ok('auditlog: mail verstuurd, zonder de tekst', (regels.match(/mail verstuurd/g) ?? []).length === 2 && !regels.includes('Leuk je gesproken'), regels ? '' : 'geen logbestand in de testmap')
+  ok(
+    'auditlog: 2× mail verstuurd, gekoppeld en ontkoppeld, zonder tekst of wachtwoord',
+    (regels.match(/mail verstuurd/g) ?? []).length === 2 && regels.includes('mailadres gekoppeld') && regels.includes('mailadres ontkoppeld') && !regels.includes('Leuk je gesproken') && !regels.includes('nep-wachtwoord'),
+    regels ? '' : 'geen logbestand in de testmap'
+  )
 } catch (e) {
   fails++
   console.log('Afgebroken:', e.message.split('\n')[0])
