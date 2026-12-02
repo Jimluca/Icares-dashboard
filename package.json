@@ -14,6 +14,7 @@
     "test": "vitest run",
     "seed": "tsx tools/seed.ts",
     "e2e": "electron-vite build && node tests/e2e.mjs",
+    "e2e:mail": "electron-vite build && node tests/e2e-mail.mjs",
     "dist": "electron-vite build && electron-builder --win portable nsis",
     "e2e:documenten": "electron-vite build && node tests/e2e-documenten.mjs",
     "e2e:offertes": "electron-vite build && node tests/e2e-offertes.mjs"

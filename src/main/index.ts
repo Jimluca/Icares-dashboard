@@ -33,6 +33,9 @@ import { naarPdf } from './documenten/pdf'
 import { GEEN_SLEUTEL, kiesWefactSleutel, WeFact } from './wefact/client'
 import { controleerPrijstabel } from '../shared/prijzen/jaar'
 import { findQrPayloads, parseMigration, toOtpauthUri } from './vault/qr'
+import { controleerBijlagen, mailboxen, verstuur } from './mail/combell'
+import { bewaarHandtekening, bewaarLaatsteVan, voorkeurenVan } from './mail/voorkeuren'
+import type { MailConcept } from '../shared/mail'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 
@@ -48,6 +51,8 @@ let lockTimer: NodeJS.Timeout | null = null
 let failedLogins = 0
 let fontysLast: { file: string; settings: FontysSettings; plan: FontysPlan } | null = null
 let blockedUntil = 0
+/** Bijlagen die de gebruiker in deze sessie zelf met de bestandskiezer heeft gekozen (kleine letters). */
+const gekozenBijlagen = new Set<string>()
 
 // ---------- sessie ----------
 function touch(): void {
@@ -60,6 +65,7 @@ function lock(): void {
   db.tunnel.close()
   cancelLinkCheck()
   people.resetPlatformSession()
+  gekozenBijlagen.clear()
   if (lockTimer) clearTimeout(lockTimer)
   win?.webContents.send('icares:locked')
 }
@@ -137,6 +143,20 @@ function binnenSales(pad: string): string {
   if (!fs.existsSync(p)) throw new Error(`Niet gevonden: ${p}`)
   return p
 }
+
+/** Testmodus voor mail: alleen met een eigen gegevensmap (tests); dan komen mails als .eml in deze map. */
+const mailTestMap = (): string | undefined => (process.env.ICARES_USERDATA && process.env.ICARES_MAIL_MAP) || undefined
+
+/** Een bijlage mag mee als de gebruiker hem zelf koos, of als hij in de sales-map staat (alleen met Offertes & licenties). */
+function magBijlage(s: VaultSession, pad: string): boolean {
+  if (gekozenBijlagen.has(pad.toLowerCase())) return true
+  if (!s.canUseScript('offertes')) return false
+  const root = path.resolve(loadSettings().salesRoot)
+  return pad.toLowerCase().startsWith(root.toLowerCase() + path.sep)
+}
+
+const GEEN_MAILBOX =
+  'Kies bij Van een mailbox. Staat je mailbox nog niet in de kluis? Voeg dan bij Wachtwoorden een vermelding toe met "Combell" in de titel, je e-mailadres als gebruikersnaam en je mailwachtwoord.'
 
 let clipTimer: NodeJS.Timeout | null = null
 let lastCopied = ''
@@ -807,6 +827,45 @@ const handlers: Handlers = {
       if (hoe === 'map') return void shell.showItemInFolder(p)
       const fout = await shell.openPath(p)
       if (fout) throw new Error(`Openen lukte niet: ${fout}`)
+    }),
+
+  mailboxen: () =>
+    wrap(() => {
+      const s = need()
+      const { userId, name } = s.info()
+      const v = voorkeurenVan(userId)
+      return { mailboxen: mailboxen(s.listEntries()).map(({ id, adres, titel }) => ({ id, adres, titel })), laatsteVan: v.laatsteVan, handtekeningen: v.handtekeningen, naam: name }
+    }),
+  mailHandtekening: (adres, tekst) =>
+    wrap(() => {
+      const s = need()
+      const a = String(adres ?? '').trim().toLowerCase()
+      if (!mailboxen(s.listEntries()).some((m) => m.adres === a)) throw new Error('Onbekende mailbox.')
+      bewaarHandtekening(s.info().userId, a, String(tekst ?? ''))
+    }),
+  mailBijlageKiezen: () =>
+    wrap(async () => {
+      need()
+      const r = await dialog.showOpenDialog(win!, { title: 'Bijlagen kiezen', properties: ['openFile', 'multiSelections'] })
+      if (r.canceled) return []
+      return r.filePaths.map((p) => {
+        const pad = path.resolve(p)
+        gekozenBijlagen.add(pad.toLowerCase())
+        return { pad, naam: path.basename(pad), aan: true, grootte: fs.statSync(pad).size }
+      })
+    }),
+  mailVersturen: (concept) =>
+    wrap(async () => {
+      const s = need()
+      const c = (concept ?? {}) as MailConcept
+      const box = mailboxen(s.listEntries()).find((m) => m.id === String(c.van ?? ''))
+      if (!box) throw new Error(GEEN_MAILBOX)
+      const bijlagen = controleerBijlagen(Array.isArray(c.bijlagen) ? c.bijlagen.map(String) : [], (p) => magBijlage(s, p))
+      const { userId, name } = s.info()
+      const r = await verstuur(box, name, c, bijlagen, { testMap: mailTestMap() })
+      bewaarLaatsteVan(userId, box.id)
+      audit(name, 'mail verstuurd', 0, `van ${box.adres} aan ${r.ontvangers.join(', ')}: ${String(c.onderwerp ?? '').trim()}${bijlagen.length ? ` [${bijlagen.map((b) => b.naam).join(', ')}]` : ''}`)
+      return r
     }),
 
   getSettings: () => settingsView(),

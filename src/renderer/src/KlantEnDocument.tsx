@@ -2,7 +2,9 @@ import { useEffect, useState } from 'react'
 import { geenSjabloonReden, type DocumentResultaat, type Klantgegevens, type Soort } from '../../shared/prijzen/document'
 import type { Keuze, Uitkomst } from '../../shared/prijzen/types'
 import type { Debiteur } from '../../shared/wefact'
+import { adressen, documentMail, naamVan, type MailBijlage } from '../../shared/mail'
 import { api, unwrap } from './api'
+import { useMail } from './mail'
 import { Icon, useAction } from './ui'
 
 const iso = (d: Date): string => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
@@ -15,6 +17,18 @@ function standaardIngang(k: Keuze): string {
 
 const LEGE_KLANT: Klantgegevens = { naam: '', aan: '', aan2: '', adres: '', postcode: '', plaats: '', telefoon: '', email: '' }
 
+/** Minstens één geldig e-mailadres. */
+const heeftAdres = (s: string): boolean => {
+  try {
+    return adressen(s).length > 0
+  } catch {
+    return false
+  }
+}
+
+/** Een gemaakt document, met de gegevens van dat moment (voor het mailen). */
+type Gemaakt = DocumentResultaat & { soort: Soort; keuze: Keuze; klant: Klantgegevens; datums: { datum: string; ingangsdatum: string; geldigTot?: string } }
+
 /** Klant kiezen (uit WeFact of zelf invullen) en een offerte of licentie maken. */
 export function KlantEnDocument({ keuze, uitkomst }: { keuze: Keuze; uitkomst: Uitkomst }) {
   const [klant, setKlant] = useState<Klantgegevens>(LEGE_KLANT)
@@ -25,8 +39,9 @@ export function KlantEnDocument({ keuze, uitkomst }: { keuze: Keuze; uitkomst: U
   const [ingang, setIngang] = useState(standaardIngang(keuze))
   const [geldigTot, setGeldigTot] = useState('')
   const [bezig, setBezig] = useState<Soort | null>(null)
-  const [klaar, setKlaar] = useState<(DocumentResultaat & { soort: Soort }) | null>(null)
+  const [klaar, setKlaar] = useState<Gemaakt | null>(null)
   const act = useAction()
+  const mail = useMail()
 
   const { product, jaar } = keuze
   useEffect(() => setIngang(standaardIngang({ product, jaar })), [product, jaar])
@@ -55,11 +70,21 @@ export function KlantEnDocument({ keuze, uitkomst }: { keuze: Keuze; uitkomst: U
   const maak = async (soort: Soort): Promise<void> => {
     setBezig(soort)
     setKlaar(null)
-    const r = await act(() => unwrap(api.documentMaken({ soort, keuze, klant, datum, ingangsdatum: ingang, geldigTot: geldigTot || undefined })))
+    const datums = { datum, ingangsdatum: ingang, geldigTot: geldigTot || undefined }
+    const r = await act(() => unwrap(api.documentMaken({ soort, keuze, klant, ...datums })))
     setBezig(null)
-    if (r) setKlaar({ ...r, soort })
+    if (r) setKlaar({ ...r, soort, keuze, klant, datums })
   }
   const open = (pad: string, hoe: 'bestand' | 'map'): void => void act(() => unwrap(api.documentOpenen(pad, hoe)))
+
+  /** Mail met het document als bijlage: de PDF, of het Word-bestand als er geen PDF is. */
+  const mailDocument = (g: Gemaakt): void => {
+    const bijlagen: MailBijlage[] = [
+      ...(g.pdf ? [{ pad: g.pdf, naam: naamVan(g.pdf), aan: true }] : []),
+      { pad: g.docx, naam: naamVan(g.docx), aan: !g.pdf }
+    ]
+    mail({ aan: g.klant.email.trim(), ...documentMail(g.soort, g.keuze, g.klant, g.datums), bijlagen })
+  }
 
   return (
     <section className="card stack offerte-klant">
@@ -112,7 +137,15 @@ export function KlantEnDocument({ keuze, uitkomst }: { keuze: Keuze; uitkomst: U
           {veld('plaats', 'Plaats')}
         </div>
         {veld('telefoon', 'Telefoon')}
-        {veld('email', 'E-mail (factuur)')}
+        <div className="field">
+          <span>E-mail (factuur)</span>
+          <div className="input-with-btns">
+            <input aria-label="E-mail (factuur)" value={klant.email} onChange={(e) => setKlant({ ...klant, email: e.target.value })} />
+            <button className="btn btn-sm" disabled={!heeftAdres(klant.email)} title="Een mail aan de klant opstellen" onClick={() => mail({ aan: klant.email.trim() })}>
+              <Icon name="mail" /> Mailen
+            </button>
+          </div>
+        </div>
       </div>
       <div className="grid-form offerte-datums">
         <label className="field">
@@ -148,6 +181,13 @@ export function KlantEnDocument({ keuze, uitkomst }: { keuze: Keuze; uitkomst: U
           </p>
           {klaar.waarschuwing && <p>{klaar.waarschuwing}</p>}
           <div className="input-with-btns">
+            <button
+              className="btn btn-sm btn-primary"
+              title={heeftAdres(klaar.klant.email) ? undefined : 'Er is nog geen e-mailadres van de klant; dat kun je in het mailvenster invullen.'}
+              onClick={() => mailDocument(klaar)}
+            >
+              <Icon name="mail" /> Mailen naar klant
+            </button>
             {klaar.pdf && (
               <button className="btn btn-sm" onClick={() => open(klaar.pdf!, 'bestand')}>
                 PDF openen

@@ -10,6 +10,7 @@ import { Offertes } from './Offertes'
 import { Passwords } from './Passwords'
 import { Scripts } from './Scripts'
 import { ThisPc } from './ThisPc'
+import { MailProvider, useMail } from './mail'
 import { Icon, Modal, useAction, useToast } from './ui'
 
 type Page = 'documenten' | 'wieiswie' | 'passwords' | 'scripts' | 'pc' | 'admin' | 'administratie' | 'offertes'
@@ -45,7 +46,11 @@ export function App() {
 
   if (session === undefined) return null
   if (!session) return <Login onLogin={setSession} />
-  return <Shell session={session} onRefresh={() => void api.session().then(setSession)} onLogout={() => void api.logout().then(() => setSession(null))} />
+  return (
+    <MailProvider>
+      <Shell session={session} onRefresh={() => void api.session().then(setSession)} onLogout={() => void api.logout().then(() => setSession(null))} />
+    </MailProvider>
+  )
 }
 
 function Login({ onLogin }: { onLogin: (s: SessionInfo) => void }) {
@@ -132,6 +137,7 @@ function Shell({ session, onLogout, onRefresh }: { session: SessionInfo; onLogou
           </span>
         </div>
         <nav>
+          <NieuweMailKnop />
           {nav.map((n) => (
             <button key={n.id} className={`nav-item ${page === n.id ? 'active' : ''}`} onClick={() => setPage(n.id)}>
               <Icon name={n.icon} />
@@ -179,6 +185,17 @@ function Shell({ session, onLogout, onRefresh }: { session: SessionInfo; onLogou
       </main>
       {changePw && <ChangePassword onClose={() => setChangePw(false)} />}
     </div>
+  )
+}
+
+/** Menu-item: opent een leeg mailvenster boven de pagina waar je bent. */
+function NieuweMailKnop() {
+  const mail = useMail()
+  return (
+    <button className="nav-item" onClick={() => mail()}>
+      <Icon name="mail" />
+      Nieuwe mail
+    </button>
   )
 }
 

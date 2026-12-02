@@ -4,6 +4,7 @@ import type { DeleteOutcome, OrgPerson, OrgSearchHit } from './people'
 import type { FontysPlan, FontysResult, FontysSettings } from './fontys'
 import type { ScriptDef } from './scripts'
 import type { Colleague, ContactWay, DocItem, DocRef, DocSearchQuery, Library, M365Status } from './m365'
+import type { MailBijlage, MailboxenView, MailConcept, MailUitkomst } from './mail'
 import type { Prijstabel } from './prijzen/types'
 import type { DocumentOpdracht, DocumentResultaat } from './prijzen/document'
 import type { Debiteur } from './wefact'
@@ -244,6 +245,14 @@ export interface Api {
   colleaguesList(): Promise<Result<Colleague[]>>
   colleaguePhoto(id: string): Promise<Result<string | null>>
   colleagueContact(id: string, way: ContactWay): Promise<Result>
+
+  // mail (Combell-mailbox uit de kluis)
+  /** De mailboxen waar deze gebruiker bij kan, plus laatst gekozen mailbox en handtekeningen op deze pc. */
+  mailboxen(): Promise<Result<MailboxenView>>
+  mailHandtekening(adres: string, tekst: string): Promise<Result>
+  /** Bestandskiezer van Windows; alleen zo gekozen bestanden (of bestanden in de sales-map) mogen als bijlage mee. */
+  mailBijlageKiezen(): Promise<Result<MailBijlage[]>>
+  mailVersturen(concept: MailConcept): Promise<Result<MailUitkomst>>
 
   // offertes en licenties: prijzen
   prijzenLaden(): Promise<Result<PrijzenView>>
