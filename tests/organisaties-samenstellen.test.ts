@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { INGEBOUWDE_PRIJZEN } from '../src/shared/prijzen/catalogus'
 import { benodigdBereik, INDICATIE, maakDetail, maakRegels, type LijstInvoer } from '../src/shared/organisaties/samenstellen'
 import type { ClientDag, OrgRij, ProfRij } from '../src/shared/organisaties/types'
+import { buitenPakket, pakketInhoud } from '../src/shared/organisaties/instrumenten'
 
 const VANDAAG = '2026-12-02'
 const orgs: OrgRij[] = [
@@ -75,6 +76,37 @@ describe('lijst samenstellen', () => {
     expect(benodigdBereik(orgs, { soort: 'licentiejaar' }, VANDAAG)).toEqual({ van: '2025-01-01', tot: '2027-03-01' })
     expect(benodigdBereik(orgs, { soort: 'eigen', van: '2026-01-01', tot: '2026-01-31' }, VANDAAG)).toEqual({ van: '2025-12-01', tot: '2026-02-01' })
     expect(benodigdBereik([], { soort: 'licentiejaar' }, VANDAAG)).toEqual({ van: '2025-01-01', tot: '2027-01-01' })
+  })
+})
+
+describe('pakket', () => {
+  it('inhoud per pakket', () => {
+    expect(pakketInhoud(null, undefined)).toBeNull()
+    expect(pakketInhoud('basis', ['CUBE8', 'Onbekend'])).toEqual(['CUBE8'])
+    expect(pakketInhoud('groot', undefined)).toContain('Rapportage')
+    expect(pakketInhoud('groot', undefined)).not.toContain('Skills Match')
+    expect(pakketInhoud('compleet', undefined)).toContain('Skills Match')
+  })
+
+  it('gebruikt maar niet in het pakket (Beroepentest zit er altijd in, CUBE8-varianten samen)', () => {
+    const t = (type: string, nu: number) => ({ type, naam: type, begeleiding: true, gestart: { nu, vorig: 0 }, afgerond: { nu: 0, vorig: 0 } })
+    const lijst = [t('career_choice_test', 5), t('cube8_photo_test', 2), t('cube8_blackboard_test', 1), t('capaz_work_test', 3), t('oasez_test', 0), t('capaz_study_test', 4)]
+    expect(buitenPakket(lijst, ['CAPAZ-Studie'])).toEqual([
+      { naam: 'CAPAZ-Werk', keer: 3 },
+      { naam: 'CUBE8', keer: 3 }
+    ])
+    expect(buitenPakket(lijst, null)).toEqual([])
+  })
+
+  it('pakket uit de correctie in de regel en het detail; product blijft dan voorstel', () => {
+    const [albeda] = maakRegels(invoer({ correcties: { 10: { pakket: 'basis', instrumenten: ['CUBE8'], door: 'Test', op: 'x' } } }))
+    expect(albeda).toMatchObject({ product: 'ip-onderwijs', productAangepast: false, pakket: 'basis', inPakket: ['CUBE8'] })
+    const d = maakDetail(albeda, [{ type: 'capaz_study_test', gestart: '2026-03-01', afgerond: null }], { soort: 'licentiejaar' }, [
+      { id: 2, rol: 'professional', status: 'active', naam: 'Zus', email: 'z@x.nl', aangemaakt: null, laatstIngelogd: null, clienten: 0 },
+      { id: 1, rol: 'organization manager', status: 'active', naam: 'anna', email: 'a@x.nl', aangemaakt: null, laatstIngelogd: null, clienten: 4 }
+    ])
+    expect(d.buitenPakket).toEqual([{ naam: 'CAPAZ-Studie', keer: 1 }])
+    expect(d.mensen.map((m) => m.naam)).toEqual(['anna', 'Zus'])
   })
 })
 

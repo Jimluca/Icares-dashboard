@@ -1,7 +1,8 @@
 // Van ruwe rijen naar de regels van de lijst en het detailscherm. Zuivere code.
 import type { Prijstabel } from '../prijzen/types'
 import { periodesVoor, plusDagen } from './periode'
-import type { AfnameRij, ClientDag, OrgCorrectie, OrgDetail, OrgRegel, OrgRij, Periode, PeriodeKeuze, ProfRij } from './types'
+import { buitenPakket, pakketInhoud } from './instrumenten'
+import type { AfnameRij, ClientDag, OrgCorrectie, OrgDetail, OrgPersoon, OrgRegel, OrgRij, Periode, PeriodeKeuze, ProfRij } from './types'
 import { extraVerbruik, prijsExtra100, telAfnames, telClienten, telProfessionals } from './verbruik'
 import { groepVan, voorstelAfgenomen, voorstelProduct } from './voorstel'
 
@@ -42,8 +43,9 @@ export function maakRegel(i: RegelInvoer): OrgRegel {
   const voorgesteld = voorstelProduct(org, i.onderwijsMappen)
   const product = correctie?.product ?? voorgesteld
   const voorstelAantal = voorstelAfgenomen(product, professionalsVandaag)
-  const afgenomenAangepast = correctie?.afgenomen !== undefined && correctie?.afgenomen !== null
+  const afgenomenAangepast = typeof correctie?.afgenomen === 'number'
   const afgenomen = afgenomenAangepast ? correctie!.afgenomen! : voorstelAantal
+  const pakket = correctie?.pakket ?? null
   const prijs = product ? prijsExtra100(i.tabel, product, Number(nu.van.slice(0, 4))) : null
 
   return {
@@ -53,7 +55,7 @@ export function maakRegel(i: RegelInvoer): OrgRegel {
     licentietype: org.licentietype,
     licentieStart: org.licentieStart,
     product,
-    productAangepast: !!correctie,
+    productAangepast: !!correctie?.product,
     groep: groepVan(product),
     periode: nu,
     vorige: vorig,
@@ -64,7 +66,9 @@ export function maakRegel(i: RegelInvoer): OrgRegel {
     afgenomenAangepast,
     voorstel: { product: voorgesteld, afgenomen: voorstelAantal },
     correctie,
-    extra: extraVerbruik(product, clienten.nu, afgenomen, prijs)
+    extra: extraVerbruik(product, clienten.nu, afgenomen, prijs),
+    pakket,
+    inPakket: pakketInhoud(pakket, correctie?.instrumenten)
   }
 }
 
@@ -109,9 +113,18 @@ export function maakRegels(i: LijstInvoer): OrgRegel[] {
     .sort((a, b) => a.naam.localeCompare(b.naam, 'nl', { sensitivity: 'base' }) || a.id - b.id)
 }
 
-export function maakDetail(regel: OrgRegel, afnames: AfnameRij[], keuze: PeriodeKeuze): OrgDetail {
+export function maakDetail(regel: OrgRegel, afnames: AfnameRij[], keuze: PeriodeKeuze, mensen: OrgPersoon[] = []): OrgDetail {
   const eigenPeriode = keuze.soort === 'eigen'
   const waarschuwingen: string[] = []
   if (eigenPeriode && (regel.extra.soort === 'bedrag' || regel.extra.soort === 'geen-prijs')) waarschuwingen.push(INDICATIE)
-  return { regel, instrumenten: telAfnames(afnames, regel.periode, regel.vorige), eigenPeriode, waarschuwingen }
+  const instrumenten = telAfnames(afnames, regel.periode, regel.vorige)
+  const opNaam = (a: OrgPersoon, b: OrgPersoon): number => a.naam.localeCompare(b.naam, 'nl', { sensitivity: 'base' }) || a.id - b.id
+  return {
+    regel,
+    instrumenten,
+    buitenPakket: buitenPakket(instrumenten, regel.inPakket),
+    mensen: [...mensen].sort(opNaam),
+    eigenPeriode,
+    waarschuwingen
+  }
 }

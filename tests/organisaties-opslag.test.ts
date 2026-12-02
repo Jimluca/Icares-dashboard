@@ -72,6 +72,21 @@ describe('invoer controleren', () => {
     expect(controleerInvoer(null)).toBeNull()
   })
 
+  it('pakket en instrumenten; zonder iets = null', () => {
+    expect(controleerInvoer({ pakket: 'basis', instrumenten: ['OASE-Z', 'CUBE8', 'Rapportage'] })).toEqual({ pakket: 'basis', instrumenten: ['CUBE8', 'OASE-Z', 'Rapportage'] })
+    expect(controleerInvoer({ pakket: 'compleet', instrumenten: ['CUBE8'] })).toEqual({ pakket: 'compleet' })
+    expect(controleerInvoer({ product: '', afgenomen: null, pakket: '' })).toBeNull()
+    expect(controleerInvoer({})).toBeNull()
+    expect(() => controleerInvoer({ pakket: 'mega' })).toThrow(/pakket/)
+    expect(() => controleerInvoer({ pakket: 'basis', instrumenten: ['Toverbal'] })).toThrow(/instrument/)
+  })
+
+  it('alleen een pakket opslaan (product blijft voorstel)', () => {
+    const c = slaCorrectieOp(sales, 12, { pakket: 'groot' }, null, 'Jim', new Date('2026-12-02T10:00:00.000Z'))
+    expect(c).toEqual({ pakket: 'groot', door: 'Jim', op: '2026-12-02T10:00:00.000Z' })
+    expect(laadCorrecties(sales).correcties[12]).toEqual(c)
+  })
+
   it('ongeldig product of aantal', () => {
     expect(() => controleerInvoer({ product: 'quest' })).toThrow(/product/)
     expect(() => controleerInvoer({ product: 'ip-mee', afgenomen: -1 })).toThrow(/aantal/)

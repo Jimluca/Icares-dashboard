@@ -113,8 +113,8 @@ describe('voorstel afgenomen aantal', () => {
 
 describe('instrumenten', () => {
   it('bekende types', () => {
-    expect(instrumentInfo('career_choice_test')).toEqual({ naam: 'Beroepentest', begeleiding: true })
-    expect(instrumentInfo('cube8_photo_test')).toEqual({ naam: 'CUBE8 Fotoalbum', begeleiding: true })
+    expect(instrumentInfo('career_choice_test')).toEqual({ naam: 'Beroepentest', begeleiding: true, pakket: 'Beroepentest' })
+    expect(instrumentInfo('cube8_photo_test')).toEqual({ naam: 'CUBE8 Fotoalbum', begeleiding: true, pakket: 'CUBE8' })
     expect(instrumentInfo('education_choice_test')).toEqual({ naam: 'Studiekeuzetest', begeleiding: false })
   })
 

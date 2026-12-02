@@ -3,7 +3,7 @@
 import fs from 'node:fs'
 import type mysql from 'mysql2/promise'
 import { isDag } from '../../shared/organisaties/periode'
-import type { AfnameRij, BronInfo, ClientDag, OrgRij, Periode, ProfRij } from '../../shared/organisaties/types'
+import type { AfnameRij, BronInfo, ClientDag, OrgPersoon, OrgRij, Periode, ProfRij } from '../../shared/organisaties/types'
 
 export interface OrgBron {
   info(): Promise<BronInfo>
@@ -13,6 +13,8 @@ export interface OrgBron {
   professionals(): Promise<ProfRij[]>
   /** Afnames door cliënten van de organisatie, gestart of afgerond binnen het bereik. */
   afnames(orgId: number, bereik: Periode): Promise<AfnameRij[]>
+  /** Organisatiemanagers en professionals van de organisatie (niet verwijderd). */
+  mensen(orgId: number): Promise<OrgPersoon[]>
 }
 
 type Verbinding = Pick<mysql.Connection, 'query'>
@@ -116,6 +118,33 @@ export function mysqlBron(conn: Verbinding): OrgBron {
         [orgId, bereik.van, bereik.tot, bereik.van, bereik.tot]
       )
       return r.map((x) => ({ type: tekst(x.type) ?? 'onbekend', gestart: naarDag(x.gestart), afgerond: naarDag(x.afgerond) }))
+    },
+
+    async mensen(orgId) {
+      const laatst = (await heeft('users', 'last_login')) ? 'u.last_login' : 'null'
+      const nietVerwijderd = (await heeft('users', 'deleted_at')) ? 'and u.deleted_at is null' : ''
+      const r = await rijen(
+        conn,
+        `select u.id, u.role, u.status, u.firstname, u.middlename, u.lastname, u.email, u.created_at, ${laatst} as last_login,
+                (select count(*) from clients_professionals cp where cp.professional_user_id = u.id) as clienten
+         from users u
+         where u.organization_id = ? and u.role in ('organization manager', 'professional') ${nietVerwijderd}`,
+        [orgId]
+      )
+      return r.map((x) => {
+        const email = tekst(x.email)?.trim() ?? ''
+        const naam = [x.firstname, x.middlename, x.lastname].map((v) => tekst(v)?.trim() ?? '').filter(Boolean).join(' ')
+        return {
+          id: getal(x.id),
+          rol: tekst(x.role) === 'professional' ? ('professional' as const) : ('organization manager' as const),
+          status: tekst(x.status) ?? '',
+          naam: naam || email || `Gebruiker ${getal(x.id)}`,
+          email,
+          aangemaakt: naarDag(x.created_at),
+          laatstIngelogd: naarDag(x.last_login),
+          clienten: getal(x.clienten)
+        }
+      })
     }
   }
 }
@@ -127,6 +156,7 @@ export interface OrgFixture {
   clienten: ClientDag[]
   professionals: ProfRij[]
   afnames: (AfnameRij & { orgId: number })[]
+  mensen?: (OrgPersoon & { orgId: number })[]
 }
 
 /** Testgegevens uit een JSON-bestand, voor tests en demo's zonder database. */
@@ -141,6 +171,10 @@ export function fixtureBron(bestand: string): OrgBron {
     afnames: async (orgId, b) =>
       lees()
         .afnames.filter((a) => a.orgId === orgId && (binnen(a.gestart, b) || binnen(a.afgerond, b)))
-        .map((a) => ({ type: a.type, gestart: a.gestart, afgerond: a.afgerond }))
+        .map((a) => ({ type: a.type, gestart: a.gestart, afgerond: a.afgerond })),
+    mensen: async (orgId) =>
+      (lees().mensen ?? [])
+        .filter((m) => m.orgId === orgId)
+        .map((m) => ({ id: m.id, rol: m.rol, status: m.status, naam: m.naam, email: m.email, aangemaakt: m.aangemaakt, laatstIngelogd: m.laatstIngelogd, clienten: m.clienten }))
   }
 }

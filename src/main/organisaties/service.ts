@@ -71,7 +71,7 @@ export async function detail(s: VaultSession, orgId: number, keuze: PeriodeKeuze
     const clienten = (await b.nieuweClienten(bereik)).filter((c) => c.orgId === orgId)
     const professionals = (await b.professionals()).filter((p) => p.orgId === orgId)
     const regel = maakRegel({ org, clienten, professionals, correctie: f.correcties[orgId] ?? null, onderwijsMappen: f.mappen, tabel: f.tabel, keuze, vandaag })
-    const d = maakDetail(regel, await b.afnames(orgId, bereik), keuze)
+    const d = maakDetail(regel, await b.afnames(orgId, bereik), keuze, await b.mensen(orgId))
     return { ...d, waarschuwingen: [...f.waarschuwingen, ...d.waarschuwingen] }
   })
 }

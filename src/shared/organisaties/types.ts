@@ -80,17 +80,36 @@ export interface BronInfo {
 
 // ---------- correcties (gedeeld bestand) ----------
 
-export interface OrgCorrectie {
-  product: OrgProduct
-  /** Afwezig = gebruik het voorstel. */
+/** Pakket van de licentie. */
+export type OrgPakket = 'basis' | 'groot' | 'compleet'
+
+export const PAKKET_NAMEN: Record<OrgPakket, string> = { basis: 'Basis', groot: 'Groot', compleet: 'Compleet' }
+
+/** Wat de gebruiker heeft aangepast. Elk veld dat ontbreekt = voorstel (of: niet ingevuld). */
+export interface CorrectieInvoer {
+  product?: OrgProduct
   afgenomen?: number
+  pakket?: OrgPakket
+  /** Bij Basis: de gekozen instrumenten en modules (namen uit de prijscatalogus, plus "Skills Match"). */
+  instrumenten?: string[]
+}
+
+export interface OrgCorrectie extends CorrectieInvoer {
   door: string
   op: string
 }
 
-export interface CorrectieInvoer {
-  product: OrgProduct
-  afgenomen?: number
+/** Een organisatiemanager of professional van de organisatie. */
+export interface OrgPersoon {
+  id: number
+  rol: 'organization manager' | 'professional'
+  status: string
+  naam: string
+  email: string
+  aangemaakt: string | null
+  laatstIngelogd: string | null
+  /** Aantal gekoppelde cliënten. */
+  clienten: number
 }
 
 // ---------- uitkomst ----------
@@ -141,6 +160,10 @@ export interface OrgRegel {
   voorstel: { product: OrgProduct | null; afgenomen: number | null }
   correctie: OrgCorrectie | null
   extra: ExtraVerbruik
+  /** null = nog niet ingevuld */
+  pakket: OrgPakket | null
+  /** Instrumenten en modules in het pakket (bij Groot/Compleet: alles); null = niet bekend. */
+  inPakket: string[] | null
 }
 
 export interface InstrumentTelling {
@@ -160,6 +183,9 @@ export interface OrgOverzicht {
 export interface OrgDetail {
   regel: OrgRegel
   instrumenten: InstrumentTelling[]
+  /** Gebruikt in deze periode, maar niet in het pakket (alleen als het pakket bekend is). */
+  buitenPakket: { naam: string; keer: number }[]
+  mensen: OrgPersoon[]
   eigenPeriode: boolean
   waarschuwingen: string[]
 }

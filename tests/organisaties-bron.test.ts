@@ -89,6 +89,33 @@ describe('mysqlBron', () => {
     expect(vragen.at(-1)!.params).toEqual([79, '2025-01-01', '2027-01-01', '2025-01-01', '2027-01-01'])
   })
 
+  it('mensen: organisatiemanagers en professionals', async () => {
+    const { conn, vragen } = nepVerbinding([...ALLE, 'users.last_login'], [
+      {
+        patroon: /role in \('organization manager', 'professional'\)/,
+        rijen: [
+          { id: 5, role: 'organization manager', status: 'active', firstname: 'Anna', middlename: 'de', lastname: 'Vries', email: 'anna@x.nl', created_at: '2020-01-02 10:00:00', last_login: '2026-11-30 08:00:00', clienten: 3n },
+          { id: 6, role: 'professional', status: 'inactive', firstname: '', middlename: null, lastname: null, email: 'p@x.nl', created_at: null, last_login: null, clienten: 0 }
+        ]
+      }
+    ])
+    expect(await mysqlBron(conn).mensen(79)).toEqual([
+      { id: 5, rol: 'organization manager', status: 'active', naam: 'Anna de Vries', email: 'anna@x.nl', aangemaakt: '2020-01-02', laatstIngelogd: '2026-11-30', clienten: 3 },
+      { id: 6, rol: 'professional', status: 'inactive', naam: 'p@x.nl', email: 'p@x.nl', aangemaakt: null, laatstIngelogd: null, clienten: 0 }
+    ])
+    const v = vragen.at(-1)!
+    expect(v.params).toEqual([79])
+    expect(v.sql).toContain('u.last_login as last_login')
+    expect(v.sql).toContain('u.deleted_at is null')
+  })
+
+  it('mensen zonder last_login en deleted_at', async () => {
+    const { conn, vragen } = nepVerbinding(['organizations.id'], [])
+    await mysqlBron(conn).mensen(1)
+    expect(vragen.at(-1)!.sql).toContain('null as last_login')
+    expect(vragen.at(-1)!.sql).not.toContain('deleted_at')
+  })
+
   it('naarDag', () => {
     expect(naarDag('2026-12-02 13:45:00')).toBe('2026-12-02')
     expect(naarDag(new Date(2026, 11, 2, 23, 30))).toBe('2026-12-02')

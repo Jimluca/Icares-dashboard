@@ -77,6 +77,11 @@ const fixture = {
     { orgId: 10, type: 'education_choice_test', gestart: dit, afgerond: dit },
     { orgId: 10, type: 'enneagram_test', gestart: dit, afgerond: null },
     { orgId: 10, type: 'career_choice_test', gestart: vorig, afgerond: vorig }
+  ],
+  mensen: [
+    { orgId: 10, id: 501, rol: 'organization manager', status: 'active', naam: 'Anna de Vries', email: 'anna@albeda.test', aangemaakt: '2020-01-01', laatstIngelogd: dit, clienten: 3 },
+    { orgId: 10, id: 502, rol: 'professional', status: 'active', naam: 'Piet Pro', email: 'piet@albeda.test', aangemaakt: '2021-01-01', laatstIngelogd: null, clienten: 12 },
+    { orgId: 10, id: 503, rol: 'professional', status: 'inactive', naam: 'Oud Prof', email: 'oud@albeda.test', aangemaakt: '2019-01-01', laatstIngelogd: null, clienten: 0 }
   ]
 }
 const fixtureFile = path.join(tmp, 'organisaties.json')
@@ -163,10 +168,20 @@ try {
   await main.getByRole('button', { name: 'Albeda' }).click()
   await main.getByRole('heading', { name: 'Albeda' }).waitFor()
   const tegels = await main.locator('.org-tegel').allInnerTexts()
-  ok('tegels: periodes benoemd, 230 in dit jaar t.o.v. 180 in vorig jaar, 2 professionals',
+  ok('tegels: cliënten nu, professionals nu, professionals vorig, cliënten vorig (helemaal rechts)',
     tegels[0].includes(`Nieuwe cliënten in ${Y}`) && tegels[0].includes('230') && tegels[0].includes('+50') && tegels[0].includes(`t.o.v. ${Y - 1}`) &&
-      tegels[1].includes(`in ${Y - 1}`) && tegels[1].includes('180') && tegels[2].includes('Professionals op') && tegels[2].includes('2') && tegels[3].includes(`31-12-${Y - 1}`),
+      tegels[1].includes('Professionals op') && tegels[1].includes('(vandaag)') && tegels[1].includes('2') &&
+      tegels[2].includes(`Professionals op 31-12-${Y - 1}`) &&
+      tegels[3].includes(`Nieuwe cliënten in ${Y - 1}`) && tegels[3].includes('180'),
     tegels.join(' | ').replace(/\s+/g, ' '))
+  ok('pakket nog niet ingevuld', (await main.locator('.org-feiten').innerText()).includes('nog niet ingevuld'))
+
+  // Mensen: alleen actieve, met vinkje ook de rest
+  const mensen = () => main.locator('section[aria-label="Mensen"]')
+  const m1 = (await mensen().innerText()).replace(/\s+/g, ' ')
+  ok('mensen: actieve organisatiemanager en professional', m1.includes('Organisatiemanagers (1 actief)') && m1.includes('Anna de Vries') && m1.includes('Professionals (1 actief, 1 niet actief)') && m1.includes('Piet Pro') && !m1.includes('Oud Prof'), m1)
+  await mensen().getByLabel('Ook niet-actieve').check()
+  ok('mensen: met vinkje ook niet-actieve', (await mensen().innerText()).includes('Oud Prof') && (await mensen().innerText()).includes('Non-actief'))
   ok('feiten: licentiejaar en vergeleken met', (await main.locator('.org-feiten').innerText()).includes(`${Y - 1} (1-1-${Y - 1} t/m 31-12-${Y - 1})`))
   const instr = (await main.locator('.org-instrumenten').innerText()).replace(/\s+/g, ' ')
   const iBeroep = instr.indexOf('Beroepentest')
@@ -191,14 +206,28 @@ try {
   await extraBlok().getByText(/Geen extra verbruik/).waitFor()
   ok('na aanpassen: geen extra verbruik, nog 70 over', (await extraBlok().innerText()).includes('nog 70 over'), (await extraBlok().innerText()).replace(/\s+/g, ' '))
   const c = leesCorrecties()['10']
-  ok('correctie in het gedeelde bestand', c?.product === 'ip-onderwijs' && c?.afgenomen === 300 && c?.door === 'Met organisaties', JSON.stringify(c))
+  ok('correctie in het gedeelde bestand (product blijft voorstel)', c?.product === undefined && c?.afgenomen === 300 && c?.door === 'Met organisaties', JSON.stringify(c))
 
   // Terug naar voorstel
   await main.getByRole('button', { name: 'Aanpassen' }).click()
-  await page.getByRole('dialog').getByRole('button', { name: 'Terug naar voorstel' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Alles terug naar voorstel' }).click()
   await extraBlok().getByText('30 cliënten te veel').waitFor()
   ok('terug naar voorstel: weer € 150,00', (await extraBlok().innerText()).includes('€ 150,00'))
   ok('correctie weg uit het bestand', leesCorrecties()['10'] === undefined)
+
+  // Pakket Basis met alleen OASE-Z: CUBE8 is wel gebruikt, dus een waarschuwing
+  await main.getByRole('button', { name: 'Aanpassen' }).click()
+  const v2 = page.getByRole('dialog')
+  await v2.getByLabel('Pakket').selectOption('basis')
+  await v2.getByLabel('OASE-Z', { exact: true }).check()
+  await page.screenshot({ path: path.join(shots, 'organisaties-pakket.png') })
+  await v2.getByRole('button', { name: 'Opslaan' }).click()
+  await main.locator('.org-feiten').getByText('Basis: OASE-Z').waitFor()
+  const waarschuwing = (await main.locator('.notice-warn', { hasText: 'niet in het pakket' }).innerText()).replace(/\s+/g, ' ')
+  ok('pakket: CUBE8 gebruikt maar niet in het pakket (Beroepentest telt niet)', waarschuwing.includes('CUBE8 (1×)') && !waarschuwing.includes('Beroepentest'), waarschuwing)
+  const c2 = leesCorrecties()['10']
+  ok('pakket in het gedeelde bestand', c2?.pakket === 'basis' && JSON.stringify(c2?.instrumenten) === '["OASE-Z"]' && c2?.product === undefined, JSON.stringify(c2))
+  await page.screenshot({ path: path.join(shots, 'organisaties-detail-pakket.png'), fullPage: true })
 
   // Eigen periode: vorig kalenderjaar
   await main.getByRole('button', { name: 'Terug naar de lijst' }).click()

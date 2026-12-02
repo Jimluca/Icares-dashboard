@@ -213,11 +213,14 @@ echte database voegen we die types toe aan de lijst.
 
   Daarnaast de knoppen **Aanpassen**, **Terug naar de lijst** en **Vernieuwen** (met "Bijgewerkt om …"; ook
   hier vanzelf elke 5 minuten).
-- **Vier tegels**, elk met de periode in de titel:
+- **Pakket**: "Basis: CUBE8, OASE-Z (Beroepentest zit er altijd in)", "Groot: alle instrumenten en modules",
+  "Compleet: alle instrumenten en modules, en Skills Match" of "nog niet ingevuld". Je vult het in bij Aanpassen.
+  In de lijst staat het pakket achter het product ("IP Onderwijs · Basis").
+- **Vier tegels**, elk met de periode in de titel, van links naar rechts:
   - "Nieuwe cliënten in 2026" (met "▲ … t.o.v. 2025");
-  - "Nieuwe cliënten in 2025";
   - "Professionals op 2-12-2026 (vandaag)" (met de vergelijking);
-  - "Professionals op 31-12-2025".
+  - "Professionals op 31-12-2025";
+  - "Nieuwe cliënten in 2025" (helemaal rechts).
 - **Extra verbruik in 2026**, als stapsgewijze berekening:
 
   | | |
@@ -232,10 +235,23 @@ echte database voegen we die types toe aan de lijst.
   Zit de organisatie niet boven het afgenomen aantal, dan staat er: "Geen extra verbruik: 180 van de 200 cliënten
   gebruikt (nog 20 over)."
 - **Instrumenten**: tabel met de kolommen "Aantal keer gestart" en "Aantal keer afgerond", elk met een kolom per
-  periode (bijv. 2026 en 2025). Eerst de begeleidingsinstrumenten, daaronder Overig.
-- **Aanpassen** (venster): product (keuzelijst), afgenomen aantal (getal, leeg = voorstel, met de uitleg "Solo:
-  12, 25 of 50"), het voorstel ter vergelijking, en wie het het laatst heeft aangepast en wanneer. Met de knoppen
-  **Opslaan**, **Terug naar voorstel** en **Annuleren**.
+  periode (bijv. 2026 en 2025). Eerst de begeleidingsinstrumenten, daaronder Overig. Is het pakket ingevuld en is er
+  in deze periode een begeleidingsinstrument gestart dat niet in het pakket zit, dan staat erboven: "Gebruikt in
+  2026, maar niet in het pakket: CUBE8 (3×). Klopt het pakket, dan is dit mogelijk extra te factureren." De
+  Beroepentest telt daarbij niet mee (die zit altijd in het pakket); de CUBE8-varianten tellen samen.
+- **Organisatiemanagers en professionals**: twee lijsten met naam, e-mail, status, aantal gekoppelde cliënten,
+  aangemaakt en laatst ingelogd (als de database dat bijhoudt). Standaard alleen de actieve (status `active`); met
+  het vinkje **Ook niet-actieve** zie je iedereen. In de kop staat hoeveel er actief en niet actief zijn. Verwijderde
+  accounts staan er niet in.
+- **Aanpassen** (venster):
+  - product (keuzelijst; eerste keuze "Voorstel: …");
+  - pakket (Nog niet ingevuld, Basis, Groot, Compleet); bij Basis vink je de instrumenten en modules aan (de lijst
+    uit de prijscatalogus, plus Skills Match);
+  - mag gebruiken (getal, leeg = voorstel, met de uitleg "Solo: 12, 25 of 50");
+  - het voorstel ter vergelijking, en wie het het laatst heeft aangepast en wanneer.
+
+  Knoppen: **Opslaan**, **Alles terug naar voorstel** en **Annuleren**. Wat op "voorstel" of "niet ingevuld" staat,
+  wordt niet opgeslagen; staat alles zo, dan verdwijnt de organisatie uit het correctiebestand.
 
 ### Meldingen
 
@@ -254,14 +270,19 @@ echte database voegen we die types toe aan de lijst.
 ```json
 {
   "organisaties": {
-    "79": { "product": "ip-onderwijs", "afgenomen": 900, "door": "Naam", "op": "2026-12-02T10:00:00.000Z" }
+    "79": { "product": "ip-onderwijs", "afgenomen": 900, "door": "Naam", "op": "2026-12-02T10:00:00.000Z" },
+    "10": { "pakket": "basis", "instrumenten": ["CUBE8", "OASE-Z"], "door": "Naam", "op": "2026-12-02T11:00:00.000Z" }
   }
 }
 ```
 
+Elk veld is optioneel; wat ontbreekt, volgt het voorstel (of is "niet ingevuld").
+
 - `product`: een van `ip-standaard`, `ip-light`, `ip-onderwijs`, `ip-mee`, `ip-solo`, `ip-vijf`, `ipi`,
   `skills-match`, `intern`.
-- `afgenomen`: een geheel getal ≥ 0, of afwezig (dan geldt het voorstel).
+- `afgenomen`: een geheel getal ≥ 0.
+- `pakket`: `basis`, `groot` of `compleet`.
+- `instrumenten`: alleen bij `basis`; namen uit de prijscatalogus (`INSTRUMENTEN`, `IP_MODULES`) en "Skills Match".
 - Je slaat **per organisatie** op. Het dashboard leest het bestand opnieuw, werkt alleen die ene organisatie bij en
   schrijft het geheel weg via een tijdelijk bestand, met een `.bak` van de vorige versie.
 - **Conflict**: het scherm stuurt de `op` mee van de correctie zoals die bij het openen was (of `null`). Is die in

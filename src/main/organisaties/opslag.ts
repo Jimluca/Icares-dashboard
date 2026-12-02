@@ -2,7 +2,8 @@
 // "01 Klanten\Icares Professional", zodat alle collega's hetzelfde zien. Opslaan gaat per organisatie.
 import fs from 'node:fs'
 import path from 'node:path'
-import { ORG_PRODUCTEN, type CorrectieInvoer, type OrgCorrectie, type OrgProduct } from '../../shared/organisaties/types'
+import { PAKKET_KEUZES } from '../../shared/organisaties/instrumenten'
+import { ORG_PRODUCTEN, PAKKET_NAMEN, type CorrectieInvoer, type OrgCorrectie, type OrgPakket, type OrgProduct } from '../../shared/organisaties/types'
 
 export const KLANTEN_MAP = path.join('01 Klanten', 'Icares Professional')
 export const CORRECTIE_BESTAND = 'dashboard-organisaties.json'
@@ -25,19 +26,47 @@ function isAantal(n: unknown): n is number {
   return typeof n === 'number' && Number.isInteger(n) && n >= 0 && n <= MAX_AANTAL
 }
 
-function geldig(c: unknown): c is OrgCorrectie {
-  const x = c as Partial<OrgCorrectie> | null
-  return !!x && isProduct(x.product) && (x.afgenomen === undefined || isAantal(x.afgenomen)) && typeof x.door === 'string' && typeof x.op === 'string'
+function isPakket(p: unknown): p is OrgPakket {
+  return typeof p === 'string' && p in PAKKET_NAMEN
 }
 
-/** Controleert een correctie die van het scherm komt. null = terug naar voorstel. */
+const leeg = (v: unknown): boolean => v === undefined || v === null || v === ''
+
+/** Controleert een correctie (van het scherm of uit het bestand). Geeft null als er niets is aangepast. */
 export function controleerInvoer(c: unknown): CorrectieInvoer | null {
   if (c === null || c === undefined) return null
-  const x = c as { product?: unknown; afgenomen?: unknown }
-  if (!isProduct(x.product)) throw new Error('Kies een geldig product.')
-  if (x.afgenomen === undefined || x.afgenomen === null) return { product: x.product }
-  if (!isAantal(x.afgenomen)) throw new Error('Het afgenomen aantal moet een heel getal zijn van 0 of meer.')
-  return { product: x.product, afgenomen: x.afgenomen }
+  const x = c as { product?: unknown; afgenomen?: unknown; pakket?: unknown; instrumenten?: unknown }
+  const uit: CorrectieInvoer = {}
+  if (!leeg(x.product)) {
+    if (!isProduct(x.product)) throw new Error('Kies een geldig product.')
+    uit.product = x.product
+  }
+  if (!leeg(x.afgenomen)) {
+    if (!isAantal(x.afgenomen)) throw new Error('Het afgenomen aantal moet een heel getal zijn van 0 of meer.')
+    uit.afgenomen = x.afgenomen
+  }
+  if (!leeg(x.pakket)) {
+    if (!isPakket(x.pakket)) throw new Error('Kies een geldig pakket.')
+    uit.pakket = x.pakket
+  }
+  if (!leeg(x.instrumenten)) {
+    if (!Array.isArray(x.instrumenten) || x.instrumenten.some((i) => typeof i !== 'string' || !PAKKET_KEUZES.includes(i))) {
+      throw new Error('Onbekend instrument of onbekende module.')
+    }
+    // Instrumenten horen alleen bij een Basispakket
+    if (uit.pakket === 'basis' && x.instrumenten.length) uit.instrumenten = PAKKET_KEUZES.filter((k) => (x.instrumenten as string[]).includes(k))
+  }
+  return Object.keys(uit).length ? uit : null
+}
+
+function geldig(c: unknown): c is OrgCorrectie {
+  const x = c as Partial<OrgCorrectie> | null
+  if (!x || typeof x.door !== 'string' || typeof x.op !== 'string') return false
+  try {
+    return controleerInvoer(x) !== null
+  } catch {
+    return false
+  }
 }
 
 export function laadCorrecties(salesRoot: string): { correcties: Record<number, OrgCorrectie>; waarschuwing?: string } {
@@ -48,7 +77,7 @@ export function laadCorrecties(salesRoot: string): { correcties: Record<number, 
     if (!inhoud.organisaties || typeof inhoud.organisaties !== 'object') throw new Error('geen organisaties')
     const correcties: Record<number, OrgCorrectie> = {}
     for (const [id, c] of Object.entries(inhoud.organisaties)) {
-      if (/^\d+$/.test(id) && geldig(c)) correcties[Number(id)] = c
+      if (/^\d+$/.test(id) && geldig(c)) correcties[Number(id)] = { ...controleerInvoer(c)!, door: c.door, op: c.op }
     }
     return { correcties }
   } catch {
@@ -89,7 +118,7 @@ export function slaCorrectieOp(
 
   let uit: OrgCorrectie | null = null
   if (invoer) {
-    uit = { product: invoer.product, ...(invoer.afgenomen !== undefined ? { afgenomen: invoer.afgenomen } : {}), door, op: nu.toISOString() }
+    uit = { ...invoer, door, op: nu.toISOString() }
     inhoud.organisaties[sleutel] = uit
   } else {
     delete inhoud.organisaties[sleutel]
