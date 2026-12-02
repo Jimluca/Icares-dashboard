@@ -47,6 +47,8 @@ export interface MailConcept {
   tekst: string
   /** Volledige paden van de bijlagen */
   bijlagen: string[]
+  /** Bij een antwoord: de mail waarop gereageerd wordt (voor In-Reply-To/References, zodat het een gesprek blijft) */
+  antwoordOp?: { messageId: string; references?: string }
 }
 
 export interface MailUitkomst {
@@ -69,11 +71,132 @@ export interface MailBijlage {
 
 /** Waarmee het venster opent. */
 export interface MailStart {
+  /** Mailbox (id) die bij Van klaar moet staan, bijv. die waarin de beantwoorde mail binnenkwam */
+  van?: string
   aan?: string
   cc?: string
   onderwerp?: string
   tekst?: string
   bijlagen?: MailBijlage[]
+  /** Het oorspronkelijke bericht bij beantwoorden/doorsturen; komt onder de tekst en de handtekening */
+  citaat?: string
+  antwoordOp?: { messageId: string; references?: string }
+}
+
+// ---------- inbox ----------
+
+/** Een mail in de lijst van de inbox. */
+export interface MailKop {
+  uid: number
+  van: string
+  vanAdres: string
+  onderwerp: string
+  /** ISO */
+  datum: string
+  gelezen: boolean
+  bijlagen: boolean
+}
+
+export interface InboxView {
+  koppen: MailKop[]
+  /** Aantal mails in de inbox */
+  totaal: number
+  ongelezen: number
+}
+
+export interface MailInhoudBijlage {
+  /** Deelnummer in de mail (om hem op te halen) */
+  deel: string
+  naam: string
+  grootte: number
+  type: string
+}
+
+/** Een geopende mail. */
+export interface MailInhoud {
+  uid: number
+  van: string
+  vanAdres: string
+  aan: string[]
+  cc: string[]
+  /** Reply-To, anders leeg */
+  antwoordAan: string[]
+  onderwerp: string
+  /** ISO */
+  datum: string
+  tekst: string
+  html?: string
+  bijlagen: MailInhoudBijlage[]
+  messageId?: string
+  references?: string
+}
+
+export type AntwoordSoort = 'beantwoorden' | 'allen' | 'doorsturen'
+
+/** HTML-mail als platte tekst (voor het citaat bij beantwoorden/doorsturen). */
+export function htmlNaarTekst(html: string): string {
+  const entiteiten: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ', '#39': "'" }
+  return html
+    .replace(/<(style|script|head)[\s\S]*?<\/\1>/gi, '')
+    .replace(/<br\s*\/?>/gi, '\n')
+    .replace(/<\/(p|div|tr|li|h[1-6]|table|blockquote)>/gi, '\n')
+    .replace(/<[^>]+>/g, '')
+    .replace(/&(#\d+|#x[0-9a-f]+|\w+);/gi, (m, e: string) => {
+      if (e[0] === '#') {
+        const n = e[1].toLowerCase() === 'x' ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10)
+        return Number.isFinite(n) ? String.fromCodePoint(n) : m
+      }
+      return entiteiten[e.toLowerCase()] ?? m
+    })
+    .replace(/[ \t]+\n/g, '\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim()
+}
+
+/** "2 december 2026 14:05" */
+export const datumTijd = (iso: string): string => {
+  const d = new Date(iso)
+  return Number.isNaN(d.getTime()) ? iso : `${lange_datum(d)} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
+}
+
+const naamEnAdres = (naam: string, adres: string): string => (naam && naam !== adres ? `${naam} <${adres}>` : adres)
+
+/** Wat het mailvenster krijgt bij Beantwoorden, Allen beantwoorden of Doorsturen. `eigenAdres`: de mailbox zelf (niet aan jezelf mailen). */
+export function antwoordStart(m: MailInhoud, soort: AntwoordSoort, eigenAdres: string, mailboxId?: string): MailStart {
+  const eigen = eigenAdres.trim().toLowerCase()
+  const tekst = (m.tekst.trim() || (m.html ? htmlNaarTekst(m.html) : '')).replace(/\r\n/g, '\n')
+  const zonder = (lijst: string[]): string[] => lijst.filter((a, i) => a && a.toLowerCase() !== eigen && lijst.findIndex((x) => x.toLowerCase() === a.toLowerCase()) === i)
+  const onderwerp = m.onderwerp.trim()
+  if (soort === 'doorsturen') {
+    return {
+      van: mailboxId,
+      onderwerp: /^(fw|fwd|doorst)\s*:/i.test(onderwerp) ? onderwerp : `Fw: ${onderwerp}`,
+      citaat: [
+        '---------- Doorgestuurd bericht ----------',
+        `Van: ${naamEnAdres(m.van, m.vanAdres)}`,
+        `Datum: ${datumTijd(m.datum)}`,
+        `Onderwerp: ${onderwerp}`,
+        `Aan: ${m.aan.join(', ')}`,
+        ...(m.cc.length ? [`Cc: ${m.cc.join(', ')}`] : []),
+        '',
+        tekst
+      ].join('\n')
+    }
+  }
+  const afzender = m.antwoordAan.length ? m.antwoordAan : [m.vanAdres]
+  const aan = soort === 'allen' ? zonder([...afzender, ...m.aan]) : zonder(afzender)
+  const cc = soort === 'allen' ? zonder(m.cc).filter((a) => !aan.some((x) => x.toLowerCase() === a.toLowerCase())) : []
+  return {
+    van: mailboxId,
+    aan: (aan.length ? aan : afzender).join('; '),
+    cc: cc.length ? cc.join('; ') : undefined,
+    onderwerp: /^(re|antw|aw)\s*:/i.test(onderwerp) ? onderwerp : `Re: ${onderwerp}`,
+    citaat: `Op ${datumTijd(m.datum)} schreef ${naamEnAdres(m.van, m.vanAdres)}:\n${tekst
+      .split('\n')
+      .map((r) => `> ${r}`)
+      .join('\n')}`,
+    antwoordOp: m.messageId ? { messageId: m.messageId, references: m.references } : undefined
+  }
 }
 
 export const MAX_BIJLAGEN_BYTES = 20 * 1024 * 1024

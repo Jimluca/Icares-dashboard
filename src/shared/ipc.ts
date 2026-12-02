@@ -4,7 +4,7 @@ import type { DeleteOutcome, OrgPerson, OrgSearchHit } from './people'
 import type { FontysPlan, FontysResult, FontysSettings } from './fontys'
 import type { ScriptDef } from './scripts'
 import type { Colleague, ContactWay, DocItem, DocRef, DocSearchQuery, Library, M365Status } from './m365'
-import type { MailBijlage, Mailbox, MailboxenView, MailConcept, MailUitkomst } from './mail'
+import type { InboxView, MailBijlage, Mailbox, MailboxenView, MailConcept, MailInhoud, MailUitkomst } from './mail'
 import type { Prijstabel } from './prijzen/types'
 import type { DocumentOpdracht, DocumentResultaat } from './prijzen/document'
 import type { Debiteur } from './wefact'
@@ -256,6 +256,14 @@ export interface Api {
   /** Bestandskiezer van Windows; alleen zo gekozen bestanden (of bestanden in de sales-map) mogen als bijlage mee. */
   mailBijlageKiezen(): Promise<Result<MailBijlage[]>>
   mailVersturen(concept: MailConcept): Promise<Result<MailUitkomst>>
+  /** Inbox van een mailbox: de nieuwste 50 mails na de eerste `overslaan`. */
+  mailInbox(mailboxId: string, overslaan?: number): Promise<Result<InboxView>>
+  /** Een mail openen (wordt als gelezen gemarkeerd). */
+  mailLezen(mailboxId: string, uid: number): Promise<Result<MailInhoud>>
+  /** Een bijlage opslaan via "Opslaan als"; null als de gebruiker annuleert. */
+  mailBijlageOpslaan(mailboxId: string, uid: number, deel: string): Promise<Result<string | null>>
+  /** De bijlagen van een mail klaarzetten om door te sturen. */
+  mailBijlagenDoorsturen(mailboxId: string, uid: number): Promise<Result<MailBijlage[]>>
 
   // offertes en licenties: prijzen
   prijzenLaden(): Promise<Result<PrijzenView>>

@@ -7,6 +7,9 @@ import { Icon, Modal, useAction, useToast } from './ui'
 
 const MailCtx = createContext<(start?: MailStart) => void>(() => {})
 
+/** Gebeurtenis op window als er een adres gekoppeld of ontkoppeld is (de pagina Mail ververst dan zijn mailboxen). */
+export const MAILBOXEN_GEWIJZIGD = 'icares:mailboxen'
+
 /** Opent het mailvenster, eventueel al ingevuld. */
 export const useMail = (): ((start?: MailStart) => void) => useContext(MailCtx)
 
@@ -45,6 +48,8 @@ function MailVenster({ start, onClose }: { start: MailStart; onClose: () => void
   /** Het paneel "eigen e-mailadres koppelen" (de +) */
   const [koppel, setKoppel] = useState<{ adres: string; wachtwoord: string } | null>(null)
   const [koppelBezig, setKoppelBezig] = useState(false)
+  /** Bij beantwoorden/doorsturen: het oorspronkelijke bericht (komt onder tekst en handtekening) */
+  const [metCitaat, setMetCitaat] = useState(true)
   const vorige = useRef<string | undefined>(undefined)
   const act = useAction()
   const toast = useToast()
@@ -73,7 +78,7 @@ function MailVenster({ start, onClose }: { start: MailStart; onClose: () => void
   }
 
   useEffect(() => {
-    void laad()
+    void laad(start.van)
   }, [])
 
   const koppelen = async (): Promise<void> => {
@@ -84,13 +89,16 @@ function MailVenster({ start, onClose }: { start: MailStart; onClose: () => void
     if (!m) return
     setKoppel(null)
     await laad(m.id)
+    window.dispatchEvent(new Event(MAILBOXEN_GEWIJZIGD))
   }
 
   const ontkoppelen = async (): Promise<void> => {
     if (box?.soort !== 'eigen') return
     if (!window.confirm(`${box.adres} ontkoppelen? Het bewaarde wachtwoord wordt van deze pc verwijderd.`)) return
     const ok = await act(() => unwrap(api.mailOntkoppelen(box.adres)).then(() => true), `${box.adres} is ontkoppeld`)
-    if (ok) await laad()
+    if (!ok) return
+    await laad()
+    window.dispatchEvent(new Event(MAILBOXEN_GEWIJZIGD))
   }
 
   const kiesVan = (id: string): void => {
@@ -127,7 +135,10 @@ function MailVenster({ start, onClose }: { start: MailStart; onClose: () => void
 
   const versturen = async (): Promise<void> => {
     setBezig(true)
-    const r = await act(() => unwrap(api.mailVersturen({ van, aan, cc, bcc, onderwerp, tekst, bijlagen: bijlagen.filter((b) => b.aan).map((b) => b.pad) })))
+    const volledig = start.citaat && metCitaat ? `${tekst.replace(/\s+$/, '')}\n\n${start.citaat}` : tekst
+    const r = await act(() =>
+      unwrap(api.mailVersturen({ van, aan, cc, bcc, onderwerp, tekst: volledig, bijlagen: bijlagen.filter((b) => b.aan).map((b) => b.pad), antwoordOp: start.antwoordOp }))
+    )
     setBezig(false)
     if (!r) return
     if (r.waarschuwing) return setKlaar(r)
@@ -302,6 +313,14 @@ function MailVenster({ start, onClose }: { start: MailStart; onClose: () => void
               </div>
             </div>
           ))}
+        {start.citaat && (
+          <div className="mail-citaat">
+            <label className="check">
+              <input type="checkbox" checked={metCitaat} onChange={(e) => setMetCitaat(e.target.checked)} /> Oorspronkelijk bericht meesturen
+            </label>
+            {metCitaat && <pre>{start.citaat}</pre>}
+          </div>
+        )}
         <div className="field">
           <span>Bijlagen</span>
           <div className="mail-bijlagen">

@@ -29,6 +29,7 @@ import { parseTotp, totpCode } from './vault/totp'
 import * as m365 from './m365/service'
 import { controleerBijlagen, controleerLogin, eigenMailbox, gedeeldeMailboxen, verstuur, type MailboxLogin } from './mail/combell'
 import { bewaarHandtekening, bewaarKoppeling, bewaarLaatsteVan, koppelingenVan, verwijderKoppeling, voorkeurenVan } from './mail/voorkeuren'
+import { inboxBijlage, inboxLees, inboxLijst, testInbox, veiligeNaam } from './mail/inbox'
 import { MEDEWERKER_ADRESSEN, type MailConcept } from '../shared/mail'
 import { laadPrijzen, slaPrijzenOp } from './prijzen/opslag'
 import { maakDocument } from './documenten/service'
@@ -172,6 +173,12 @@ function mailboxenVan(s: VaultSession): { boxen: MailboxLogin[]; onleesbaar: str
     }
   }
   return { boxen, onleesbaar }
+}
+
+function mailboxMetId(s: VaultSession, id: unknown): MailboxLogin {
+  const box = mailboxenVan(s).boxen.find((m) => m.id === String(id ?? ''))
+  if (!box) throw new Error(GEEN_MAILBOX)
+  return box
 }
 
 let clipTimer: NodeJS.Timeout | null = null
@@ -866,14 +873,54 @@ const handlers: Handlers = {
     wrap(async () => {
       const s = need()
       const c = (concept ?? {}) as MailConcept
-      const box = mailboxenVan(s).boxen.find((m) => m.id === String(c.van ?? ''))
-      if (!box) throw new Error(GEEN_MAILBOX)
+      const box = mailboxMetId(s, c.van)
       const bijlagen = controleerBijlagen(Array.isArray(c.bijlagen) ? c.bijlagen.map(String) : [], (p) => magBijlage(s, p))
       const { userId, name } = s.info()
       const r = await verstuur(box, name, c, bijlagen, { testMap: mailTestMap() })
       bewaarLaatsteVan(userId, box.id)
       audit(name, 'mail verstuurd', 0, `van ${box.adres} aan ${r.ontvangers.join(', ')}: ${String(c.onderwerp ?? '').trim()}${bijlagen.length ? ` [${bijlagen.map((b) => b.naam).join(', ')}]` : ''}`)
       return r
+    }),
+  mailInbox: (mailboxId, overslaan) =>
+    wrap(async () => {
+      const box = mailboxMetId(need(), mailboxId)
+      const t = mailTestMap()
+      return t ? testInbox(t).lijst() : inboxLijst(box, Math.max(0, Math.floor(Number(overslaan) || 0)))
+    }),
+  mailLezen: (mailboxId, uid) =>
+    wrap(async () => {
+      const box = mailboxMetId(need(), mailboxId)
+      const t = mailTestMap()
+      return t ? testInbox(t).lees(Number(uid)) : inboxLees(box, Number(uid))
+    }),
+  mailBijlageOpslaan: (mailboxId, uid, deel) =>
+    wrap(async () => {
+      const box = mailboxMetId(need(), mailboxId)
+      const t = mailTestMap()
+      const b = t ? testInbox(t).bijlage(Number(uid), String(deel)) : await inboxBijlage(box, Number(uid), String(deel))
+      const r = await dialog.showSaveDialog(win!, { title: 'Bijlage opslaan', defaultPath: path.join(app.getPath('downloads'), veiligeNaam(b.naam)) })
+      if (r.canceled || !r.filePath) return null
+      fs.writeFileSync(r.filePath, b.data)
+      return r.filePath
+    }),
+  mailBijlagenDoorsturen: (mailboxId, uid) =>
+    wrap(async () => {
+      const box = mailboxMetId(need(), mailboxId)
+      const t = mailTestMap()
+      const inhoud = t ? testInbox(t).lees(Number(uid)) : await inboxLees(box, Number(uid))
+      if (!inhoud.bijlagen.length) return []
+      // In een eigen tijdelijke map; deze bestanden mogen daarna als bijlage mee (zoals zelf gekozen bestanden)
+      const map = fs.mkdtempSync(path.join(app.getPath('temp'), 'icares-doorsturen-'))
+      const uit = []
+      for (const x of inhoud.bijlagen) {
+        const b = t ? testInbox(t).bijlage(Number(uid), x.deel) : await inboxBijlage(box, Number(uid), x.deel)
+        let pad = path.join(map, veiligeNaam(b.naam))
+        for (let i = 2; fs.existsSync(pad); i++) pad = path.join(map, `${i}-${veiligeNaam(b.naam)}`)
+        fs.writeFileSync(pad, b.data)
+        gekozenBijlagen.add(path.resolve(pad).toLowerCase())
+        uit.push({ pad: path.resolve(pad), naam: b.naam, aan: true, grootte: b.data.length })
+      }
+      return uit
     }),
 
 

@@ -113,6 +113,14 @@ export interface Bericht {
   bijlagen: BijlageInfo[]
   messageId: string
   datum: Date
+  /** Bij een antwoord: Message-ID van de oorspronkelijke mail en de References-keten */
+  inReplyTo?: string
+  references?: string[]
+}
+
+/** Alleen echte Message-ID's ("<…@…>"), zonder regeleinden; de rest valt weg. */
+export function messageIds(s: string | undefined): string[] {
+  return (String(s ?? '').match(/<[^<>\s]+@[^<>\s]+>/g) ?? []).slice(-20)
 }
 
 /** Het bericht als RFC 822-bytes. `metBcc`: de Bcc-kop blijft staan (voor de kopie in Verzonden, nooit voor het versturen). */
@@ -130,6 +138,8 @@ export async function bouwBericht(b: Bericht, metBcc: boolean): Promise<Buffer> 
     attachments: b.bijlagen.map((x) => ({ filename: x.naam, path: x.pad })),
     messageId: b.messageId,
     date: b.datum,
+    inReplyTo: b.inReplyTo,
+    references: b.references?.length ? b.references : undefined,
     xMailer: 'Icares Dashboard'
   }).compile()
   node.keepBcc = metBcc
@@ -205,6 +215,11 @@ export async function verstuur(box: MailboxLogin, naam: string, concept: MailCon
     bijlagen,
     messageId: `<${randomUUID()}@${box.adres.split('@')[1]}>`,
     datum
+  }
+  const op = messageIds(concept.antwoordOp?.messageId)[0]
+  if (op) {
+    b.inReplyTo = op
+    b.references = [...messageIds(concept.antwoordOp?.references).filter((x) => x !== op), op]
   }
   const kopie = await bouwBericht(b, true)
 

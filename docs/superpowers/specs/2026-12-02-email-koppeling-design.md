@@ -72,3 +72,21 @@ Eén mailvenster (pop-up) dat overal hetzelfde is:
 - E2E (`tests/e2e-mail.mjs`, `npm run e2e:mail`): testkluis met een Combell-mailbox, offerte maken → *Mailen naar klant*
   → venster ingevuld → *Versturen* → `.eml` in de testmap met juiste ontvanger, onderwerp en bijlage; *Nieuwe mail* uit
   het menu.
+
+## Inbox: pagina Mail (toegevoegd 2026-12-02)
+
+Keuzes van de gebruiker: lezen + beantwoorden, een pagina "Mail" in het menu, inbox van support@ en het eigen adres.
+
+- Menu-item **Mail** (vervangt "Nieuwe mail"): links de inbox (nieuwste 50, "Meer laden", ververst elke 2 minuten en met
+  Vernieuwen), rechts de geopende mail. Bovenaan een keuzelijst met dezelfde mailboxen als bij Van, en **Nieuwe mail**
+  (opent het mailvenster met de mailbox van de pagina).
+- Openen markeert de mail als gelezen (IMAP `\Seen`). Bijlagen: knop per bijlage, "Opslaan als".
+- **Beantwoorden / Allen beantwoorden / Doorsturen** openen het gewone mailvenster: Re:/Fw:, ontvangers (zonder de
+  mailbox zelf), het oorspronkelijke bericht als citaat onder tekst en handtekening (uit te zetten), In-Reply-To en
+  References zodat het een gesprek blijft. Doorsturen neemt de bijlagen mee (tijdelijke map, mogen als bijlage mee).
+- **Veiligheid**: HTML-mails in een iframe met `sandbox` (geen scripts), een eigen CSP die niets van internet laadt
+  (geen volgpixels) en `<base target="_blank">`, zodat links in de browser openen. Elke IMAP-actie maakt een eigen
+  verbinding en sluit die weer.
+- Code: `src/main/mail/inbox.ts` (lijst, lezen, bijlage; testmodus leest `<ICARES_MAIL_MAP>/inbox.json`),
+  `src/renderer/src/MailPagina.tsx`, `antwoordStart`/`htmlNaarTekst` in `src/shared/mail.ts`.
+- Tests: `tests/mail-inbox.test.ts` (nep-IMAP-klant) en sectie 5 van `tests/e2e-mail.mjs`.

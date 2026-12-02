@@ -10,7 +10,8 @@ import { Offertes } from './Offertes'
 import { Passwords } from './Passwords'
 import { Scripts } from './Scripts'
 import { ThisPc } from './ThisPc'
-import { MailProvider, useMail } from './mail'
+import { MailProvider } from './mail'
+import { MailPagina } from './MailPagina'
 import { Icon, Modal, useAction, useToast } from './ui'
 
 type Page = 'documenten' | 'wieiswie' | 'passwords' | 'scripts' | 'pc' | 'admin' | 'administratie' | 'offertes'
@@ -114,7 +115,7 @@ function Login({ onLogin }: { onLogin: (s: SessionInfo) => void }) {
 }
 
 function Shell({ session, onLogout, onRefresh }: { session: SessionInfo; onLogout: () => void; onRefresh: () => void }) {
-  const [page, setPage] = useState<Page>('documenten')
+  const [page, setPage] = useState<Pagina>('documenten')
   const [changePw, setChangePw] = useState(false)
   const isSuper = session.role === 'superadmin'
   const canAdministratie = isSuper || session.scriptIds.includes('administratie')
@@ -137,7 +138,10 @@ function Shell({ session, onLogout, onRefresh }: { session: SessionInfo; onLogou
           </span>
         </div>
         <nav>
-          <NieuweMailKnop />
+          <button className={`nav-item ${page === 'mail' ? 'active' : ''}`} onClick={() => setPage('mail')}>
+            <Icon name="mail" />
+            Mail
+          </button>
           {nav.map((n) => (
             <button key={n.id} className={`nav-item ${page === n.id ? 'active' : ''}`} onClick={() => setPage(n.id)}>
               <Icon name={n.icon} />
@@ -174,6 +178,7 @@ function Shell({ session, onLogout, onRefresh }: { session: SessionInfo; onLogou
         </div>
       </aside>
       <main className="content">
+        {page === 'mail' && <MailPagina />}
         {page === 'documenten' && <Documenten />}
         {page === 'wieiswie' && <WieIsWie />}
         {page === 'passwords' && <Passwords session={session} />}
@@ -188,16 +193,8 @@ function Shell({ session, onLogout, onRefresh }: { session: SessionInfo; onLogou
   )
 }
 
-/** Menu-item: opent een leeg mailvenster boven de pagina waar je bent. */
-function NieuweMailKnop() {
-  const mail = useMail()
-  return (
-    <button className="nav-item" onClick={() => mail()}>
-      <Icon name="mail" />
-      Nieuwe mail
-    </button>
-  )
-}
+/** Alle pagina's, inclusief Mail (inbox en Nieuwe mail). */
+type Pagina = Page | 'mail'
 
 /** Onderin de zijbalk: met welk Microsoft-account dit dashboard gekoppeld is. */
 function M365Foot() {

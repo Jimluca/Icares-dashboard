@@ -19,6 +19,7 @@ const METHODS: (keyof Api)[] = [
   'docsLibraries', 'docsSearch', 'docsList', 'docsRecent', 'docsChanged', 'docsPinned', 'docsPin', 'docsUnpin', 'docsOpen', 'docsOpenFolder',
   'colleaguesList', 'colleaguePhoto', 'colleagueContact',
   'mailboxen', 'mailKoppelen', 'mailOntkoppelen', 'mailHandtekening', 'mailBijlageKiezen', 'mailVersturen',
+  'mailInbox', 'mailLezen', 'mailBijlageOpslaan', 'mailBijlagenDoorsturen',
   'prijzenLaden', 'prijzenOpslaan', 'wefactSleutelGroep', 'wefactDebiteuren', 'wefactDebiteur', 'documentMaken', 'documentOpenen',
   'checkRequirements', 'installRequirement', 'getSettings', 'saveSettings', 'pickFolder'
 ]

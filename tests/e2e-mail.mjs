@@ -51,6 +51,46 @@ fs.writeFileSync(path.join(sjablonen, 'algemeen-offerte.docx'), docx(['Offerte �
 const mails = path.join(tmp, 'mails')
 const losBestand = path.join(tmp, 'Brochure Icares.pdf')
 fs.writeFileSync(losBestand, '%PDF-1.4 brochure')
+// Testinbox (testmodus leest <mails>/inbox.json in plaats van IMAP)
+const inboxBestand = path.join(mails, 'inbox.json')
+fs.mkdirSync(mails, { recursive: true })
+fs.writeFileSync(
+  inboxBestand,
+  JSON.stringify({
+    koppen: [
+      { uid: 11, van: 'Jan Jansen', vanAdres: 'jan@klant.test', onderwerp: 'Vraag over de licentie', datum: '2026-12-02T09:15:00.000Z', gelezen: false, bijlagen: true },
+      { uid: 10, van: 'Nieuwsbrief', vanAdres: 'nieuws@voorbeeld.test', onderwerp: 'Nieuws in december', datum: '2026-12-01T08:00:00.000Z', gelezen: true, bijlagen: false }
+    ],
+    inhoud: {
+      11: {
+        van: 'Jan Jansen',
+        vanAdres: 'jan@klant.test',
+        aan: ['support@icares.nl'],
+        cc: ['piet@klant.test'],
+        antwoordAan: [],
+        onderwerp: 'Vraag over de licentie',
+        datum: '2026-12-02T09:15:00.000Z',
+        tekst: 'Hoi,\n\nWanneer gaat de licentie in?\n\nJan',
+        bijlagen: [{ deel: '2', naam: 'Contract.pdf', grootte: 17, type: 'application/pdf' }],
+        messageId: '<vraag-1@klant.test>',
+        references: '<eerder@klant.test>'
+      },
+      10: {
+        van: 'Nieuwsbrief',
+        vanAdres: 'nieuws@voorbeeld.test',
+        aan: ['support@icares.nl'],
+        cc: [],
+        antwoordAan: [],
+        onderwerp: 'Nieuws in december',
+        datum: '2026-12-01T08:00:00.000Z',
+        tekst: '',
+        html: '<h1>Nieuws</h1><p>Lees <a href="https://example.com/nieuws">meer</a>.</p><img src="https://tracker.example/pixel.gif"><script>document.title="gehackt"</script>',
+        bijlagen: []
+      }
+    },
+    bijlagen: { '11/2': Buffer.from('%PDF-1.4 contract').toString('base64') }
+  })
+)
 
 const wefact = await startFakeWefact()
 const app = await electron.launch({
@@ -83,7 +123,7 @@ const venster = page.getByRole('dialog')
 const kies = (label, waarde) => main.locator('label.field').filter({ has: page.locator(`span:text-is("${label}")`) }).locator('select').selectOption(waarde)
 /** De laatst geschreven testmail (.json). */
 const laatsteMail = () => {
-  const l = fs.existsSync(mails) ? fs.readdirSync(mails).filter((f) => f.endsWith('.json')).sort() : []
+  const l = fs.existsSync(mails) ? fs.readdirSync(mails).filter((f) => f.endsWith('.json') && f !== 'inbox.json').sort() : []
   return l.length ? { ...JSON.parse(fs.readFileSync(path.join(mails, l.at(-1)), 'utf8')), aantal: l.length, eml: fs.readFileSync(path.join(mails, l.at(-1).replace('.json', '.eml')), 'utf8') } : null
 }
 const wachtOpMail = async (aantal) => {
@@ -96,9 +136,19 @@ try {
   await page.getByRole('button', { name: 'Inloggen' }).click()
   await page.getByRole('heading', { name: 'Documenten' }).waitFor()
 
-  // 1. Nieuwe mail vanuit het menu: alleen support@ uit de kluis
-  await page.locator('nav').getByRole('button', { name: 'Nieuwe mail' }).click()
-  await venster.getByRole('heading', { name: 'Nieuwe mail' }).waitFor()
+  // Menu > Mail, dan de knop Nieuwe mail op die pagina
+  const naarMail = async () => {
+    await page.locator('nav').getByRole('button', { name: 'Mail', exact: true }).click()
+    await main.getByRole('heading', { name: 'Mail', exact: true }).waitFor()
+  }
+  const nieuweMail = async () => {
+    await naarMail()
+    await main.getByRole('button', { name: 'Nieuwe mail' }).click()
+    await venster.getByRole('heading', { name: 'Nieuwe mail' }).waitFor()
+  }
+
+  // 1. Nieuwe mail (pagina Mail): alleen support@ uit de kluis
+  await nieuweMail()
   const van = venster.getByLabel('Van', { exact: true })
   const opties = async () => (await van.locator('option').allInnerTexts()).join('|')
   await van.locator('option', { hasText: 'support@icares.nl' }).waitFor({ state: 'attached' })
@@ -152,10 +202,15 @@ try {
   ok('losse mail: tekst met handtekening', !!m && m.eml.includes('Leuk je gesproken te hebben.') && m.eml.includes('Test medewerker'))
   ok('venster is dicht na versturen', !(await venster.isVisible()))
 
-  // 2. Handtekening instellen; daarna onthouden (laatste mailbox = jim@)
-  await page.locator('nav').getByRole('button', { name: 'Nieuwe mail' }).click()
+  // 2. De pagina Mail kent jim@ nu ook (zonder te herladen); Nieuwe mail neemt de mailbox van de pagina
+  const paginaBox = main.getByLabel('Mailbox', { exact: true })
+  await paginaBox.locator('option', { hasText: 'jim@icares.nl' }).waitFor({ state: 'attached' })
+  ok('pagina Mail: jim@ verschijnt na koppelen', (await paginaBox.locator('option').allInnerTexts()).join('|') === 'support@icares.nl|jim@icares.nl')
+  await paginaBox.selectOption({ label: 'jim@icares.nl' })
+  await main.getByRole('button', { name: 'Nieuwe mail' }).click()
+  await venster.getByRole('heading', { name: 'Nieuwe mail' }).waitFor()
   await van.locator('option', { hasText: 'jim@icares.nl' }).waitFor({ state: 'attached' })
-  ok('laatst gekozen mailbox staat weer klaar', (await van.locator('option:checked').innerText()) === 'jim@icares.nl')
+  ok('Nieuwe mail: de mailbox van de pagina staat klaar', (await van.locator('option:checked').innerText()) === 'jim@icares.nl')
   await venster.getByRole('button', { name: 'E-mailadres koppelen' }).click()
   ok('+ biedt jim@ niet nog een keer', !(await venster.locator('.mail-paneel select').locator('option').allInnerTexts()).includes('jim@icares.nl'))
   await venster.locator('.mail-paneel').getByRole('button', { name: 'Annuleren' }).click()
@@ -206,7 +261,7 @@ try {
   ok('naar WeFact gingen alleen leesacties', wefact.aanvragen.every((a) => ['debtor:list', 'debtor:show'].includes(`${a.controller}:${a.action}`)))
 
   // 4. Ontkoppelen: daarna weer alleen support@
-  await page.locator('nav').getByRole('button', { name: 'Nieuwe mail' }).click()
+  await nieuweMail()
   await van.locator('option', { hasText: 'jim@icares.nl' }).waitFor({ state: 'attached' })
   page.once('dialog', (d) => void d.accept())
   await venster.getByRole('button', { name: 'jim@icares.nl ontkoppelen' }).click()
@@ -216,12 +271,83 @@ try {
   ok('mail.json: geen koppeling meer', Object.values(JSON.parse(fs.readFileSync(path.join(tmp, 'mail.json'), 'utf8')).koppelingen).every((l) => l.length === 0))
   await venster.getByRole('button', { name: 'Annuleren' }).click()
 
-  // 5. Auditlog: wel van/aan/onderwerp en koppelen, niet de tekst of het wachtwoord
+  // 5. Pagina Mail: inbox van support@, lezen, bijlage opslaan, beantwoorden, allen beantwoorden, doorsturen, HTML-mail
+  const verzoeken = []
+  page.on('request', (r) => verzoeken.push(r.url()))
+  await page.locator('nav').getByRole('button', { name: 'Mail', exact: true }).click()
+  await main.getByRole('heading', { name: 'Mail', exact: true }).waitFor()
+  const lijst = main.getByRole('region', { name: 'Inbox' })
+  const lees = main.getByRole('region', { name: 'Geopende mail' })
+  await lijst.getByText('Vraag over de licentie').waitFor()
+  ok('inbox: 2 mails, 1 ongelezen (vet)', (await lijst.locator('.mail-item').count()) === 2 && (await lijst.innerText()).includes('1 ongelezen') && (await lijst.locator('.mail-item.ongelezen').count()) === 1)
+  await lijst.locator('.mail-item', { hasText: 'Vraag over de licentie' }).click()
+  await lees.getByText('Wanneer gaat de licentie in?').waitFor()
+  const gelezen = JSON.parse(fs.readFileSync(inboxBestand, 'utf8')).koppen.find((k) => k.uid === 11).gelezen
+  ok('mail geopend en als gelezen gemarkeerd', gelezen && (await lijst.innerText()).includes('0 ongelezen'))
+  const opgeslagen = path.join(tmp, 'Contract-opgeslagen.pdf')
+  await app.evaluate(({ dialog }, p) => {
+    dialog.showSaveDialog = async () => ({ canceled: false, filePath: p })
+  }, opgeslagen)
+  await lees.getByRole('button', { name: /Contract\.pdf/ }).click()
+  await page.getByText(/^Opgeslagen: /).waitFor()
+  ok('bijlage opgeslagen', fs.existsSync(opgeslagen) && fs.readFileSync(opgeslagen, 'utf8') === '%PDF-1.4 contract')
+  await page.screenshot({ path: path.join(shots, 'mail-inbox.png') })
+
+  const veld = (label) => venster.locator('label.field', { has: page.locator(`span:text-is("${label}")`) }).locator('input')
+  await lees.getByRole('button', { name: 'Beantwoorden', exact: true }).click()
+  await venster.getByRole('heading', { name: 'Mail versturen' }).waitFor()
+  await van.locator('option', { hasText: 'support@icares.nl' }).waitFor({ state: 'attached' })
+  const citaat = await venster.locator('.mail-citaat pre').innerText()
+  ok(
+    'beantwoorden: aan Jan, Re:, citaat, vanaf support@',
+    (await veld('Aan').inputValue()) === 'jan@klant.test' && (await veld('Onderwerp').inputValue()) === 'Re: Vraag over de licentie' && citaat.includes('> Wanneer gaat de licentie in?') && (await van.locator('option:checked').innerText()) === 'support@icares.nl',
+    citaat
+  )
+  await tekst.fill(`Beste Jan,\n\nPer 1 januari.\n\n${await tekst.inputValue()}`)
+  await page.screenshot({ path: path.join(shots, 'mail-antwoord.png') })
+  await versturen.click()
+  await page.getByText(/Mail verstuurd naar jan@klant\.test/).waitFor()
+  m = await wachtOpMail(3)
+  ok(
+    'antwoord verstuurd: tekst, handtekening, citaat en In-Reply-To/References',
+    m?.onderwerp === 'Re: Vraag over de licentie' &&
+      m.eml.includes('Per 1 januari.') &&
+      m.eml.indexOf('Per 1 januari.') < m.eml.indexOf('> Wanneer gaat de licentie in?') &&
+      /^In-Reply-To: <vraag-1@klant\.test>/m.test(m.eml) &&
+      /^References: <eerder@klant\.test> <vraag-1@klant\.test>/m.test(m.eml),
+    m?.eml.slice(0, 400)
+  )
+
+  await lees.getByRole('button', { name: 'Allen beantwoorden' }).click()
+  await venster.getByRole('heading', { name: 'Mail versturen' }).waitFor()
+  ok('allen beantwoorden: Jan in Aan, Piet in Cc, support@ niet', (await veld('Aan').inputValue()) === 'jan@klant.test' && (await veld('Cc').inputValue()) === 'piet@klant.test')
+  await venster.getByRole('button', { name: 'Annuleren' }).click()
+
+  await lees.getByRole('button', { name: 'Doorsturen' }).click()
+  await venster.getByRole('heading', { name: 'Mail versturen' }).waitFor()
+  await venster.getByText('Contract.pdf').waitFor()
+  ok('doorsturen: Fw:, bijlage aangevinkt', (await veld('Onderwerp').inputValue()) === 'Fw: Vraag over de licentie' && (await venster.locator('.mail-bijlagen label', { hasText: 'Contract.pdf' }).locator('input').isChecked()))
+  await veld('Aan').fill('collega@icares.test')
+  await versturen.click()
+  await page.getByText(/Mail verstuurd naar collega@icares\.test/).waitFor()
+  m = await wachtOpMail(4)
+  ok('doorgestuurd met bijlage en oorspronkelijk bericht', m?.bijlagen.join(',') === 'Contract.pdf' && m.eml.includes('Doorgestuurd bericht'), JSON.stringify(m?.bijlagen))
+
+  await lijst.locator('.mail-item', { hasText: 'Nieuws in december' }).click()
+  const frame = lees.locator('iframe.mail-html')
+  await frame.waitFor()
+  await frame.contentFrame().locator('h1').waitFor()
+  ok('HTML-mail in een afgeschermd venster (geen scripts)', (await frame.getAttribute('sandbox')) === 'allow-popups allow-popups-to-escape-sandbox' && (await frame.contentFrame().locator('h1').innerText()) === 'Nieuws' && (await page.title()) !== 'gehackt')
+  await page.waitForTimeout(300)
+  ok('geen afbeeldingen van internet geladen (volgpixel)', !verzoeken.some((u) => u.includes('tracker.example')), verzoeken.filter((u) => !u.startsWith('http://localhost') && !u.startsWith('file:')).join(', '))
+  await page.screenshot({ path: path.join(shots, 'mail-html.png') })
+
+  // 6. Auditlog: wel van/aan/onderwerp en koppelen, niet de tekst of het wachtwoord
   const log = path.join(tmp, 'local', 'IcaresDashboard', 'logs', 'wijzigingen-personen.csv')
   const regels = fs.existsSync(log) ? fs.readFileSync(log, 'utf8') : ''
   ok(
-    'auditlog: 2× mail verstuurd, gekoppeld en ontkoppeld, zonder tekst of wachtwoord',
-    (regels.match(/mail verstuurd/g) ?? []).length === 2 && regels.includes('mailadres gekoppeld') && regels.includes('mailadres ontkoppeld') && !regels.includes('Leuk je gesproken') && !regels.includes('nep-wachtwoord'),
+    'auditlog: 4× mail verstuurd, gekoppeld en ontkoppeld, zonder tekst of wachtwoord',
+    (regels.match(/mail verstuurd/g) ?? []).length === 4 && regels.includes('mailadres gekoppeld') && regels.includes('mailadres ontkoppeld') && !regels.includes('Leuk je gesproken') && !regels.includes('nep-wachtwoord'),
     regels ? '' : 'geen logbestand in de testmap'
   )
 } catch (e) {
