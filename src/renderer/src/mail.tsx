@@ -141,8 +141,8 @@ function MailVenster({ start, onClose }: { start: MailStart; onClose: () => void
           <div className="notice notice-warn">
             <p>Er staat nog geen Combell-mailbox in de kluis waar jij bij kunt.</p>
             <p>
-              Voeg bij Wachtwoorden een vermelding toe met <strong>Combell</strong> in de titel (bijvoorbeeld "Combell – jouwnaam@icares.nl"), je e-mailadres als gebruikersnaam en je
-              mailwachtwoord. Gedeelde adressen zoals info@ zet de super admin in een groep voor iedereen.
+              De super admin voegt die toe bij Wachtwoorden: een vermelding met <strong>Combell</strong> in de titel (bijvoorbeeld "Combell – naam@icares.nl"), het e-mailadres als
+              gebruikersnaam en het mailwachtwoord, in een groep waar jij bij kunt. Gedeelde adressen zoals info@ in een groep voor iedereen.
             </p>
           </div>
         )}

@@ -34,7 +34,8 @@ Eén mailvenster (pop-up) dat overal hetzelfde is:
 
 - **Mailbox in de kluis**: een vermelding met "Combell" of "mailprotect" in de titel of een URL, een e-mailadres als
   gebruikersnaam en een wachtwoord. Gedeelde adressen in een groep voor iedereen, het eigen adres in een eigen groep
-  (de super admin kan altijd bij alle groepen). De gebruiker voert deze gegevens zelf in.
+  (de super admin kan altijd bij alle groepen). Alleen de super admin kan kluisvermeldingen toevoegen; hij of de
+  medewerker zelf typt het wachtwoord in, nooit in code of repo.
 - **Versturen**: SMTP `smtp-auth.mailprotect.be:465` (TLS), dezelfde server als de IPI-facturen.
 - **Kopie in Verzonden**: hetzelfde bericht (met Bcc-kop) via IMAP `imap.mailprotect.be:993` in de map met
   special-use `\Sent`, anders een map met een bekende naam (Sent, Sent Items, Verzonden, Verzonden items, ook onder

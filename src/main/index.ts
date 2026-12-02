@@ -156,7 +156,7 @@ function magBijlage(s: VaultSession, pad: string): boolean {
 }
 
 const GEEN_MAILBOX =
-  'Kies bij Van een mailbox. Staat je mailbox nog niet in de kluis? Voeg dan bij Wachtwoorden een vermelding toe met "Combell" in de titel, je e-mailadres als gebruikersnaam en je mailwachtwoord.'
+  'Kies bij Van een mailbox. Staat er nog geen mailbox in de kluis waar jij bij kunt? Dan voegt de super admin bij Wachtwoorden een vermelding toe met "Combell" in de titel, het e-mailadres als gebruikersnaam en het mailwachtwoord.'
 
 let clipTimer: NodeJS.Timeout | null = null
 let lastCopied = ''
