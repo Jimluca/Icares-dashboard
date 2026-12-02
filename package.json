@@ -16,7 +16,8 @@
     "e2e": "electron-vite build && node tests/e2e.mjs",
     "dist": "electron-vite build && electron-builder --win portable nsis",
     "e2e:documenten": "electron-vite build && node tests/e2e-documenten.mjs",
-    "e2e:offertes": "electron-vite build && node tests/e2e-offertes.mjs"
+    "e2e:offertes": "electron-vite build && node tests/e2e-offertes.mjs",
+    "e2e:organisaties": "electron-vite build && node tests/e2e-organisaties.mjs"
   },
   "devDependencies": {
     "@types/node": "^26.6.6",

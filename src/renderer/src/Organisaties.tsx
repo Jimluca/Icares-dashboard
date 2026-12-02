@@ -416,7 +416,8 @@ function InstrumentGroep({ titel, rijen }: { titel: string; rijen: InstrumentTel
         <tr key={i.type}>
           <td>
             {i.naam}
-            {!i.begeleiding && <span className="muted small mono"> ({i.type})</span>}
+            {!i.begeleiding && i.naam !== i.type && <span className="muted small mono"> ({i.type})</span>}
+            {i.naam === i.type && <span className="muted small"> · onbekend type</span>}
           </td>
           <td className="right strong">{i.gestart.nu}</td>
           <td className="right">{i.gestart.vorig}</td>

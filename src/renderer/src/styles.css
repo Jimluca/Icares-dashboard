@@ -391,6 +391,7 @@ tr.inactive-row td:first-child, tr.inactive-row td:nth-child(2) { color: var(--m
 .org-periode { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; margin-bottom: 12px; }
 .org-periode .chips { margin: 0; }
 .org-balk { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-bottom: 8px; }
+.org-balk .search { background: #fff; }
 .org-rij { cursor: pointer; }
 .org-rij:hover td { background: #faf9ff; }
 .link-btn.org-naam { font-size: 14px; font-weight: 600; text-align: left; color: var(--ink); }
