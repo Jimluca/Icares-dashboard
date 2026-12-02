@@ -62,4 +62,23 @@ describe('document maken', () => {
     expect(r.pdf).toBe(r.docx.replace(/\.docx$/, '.pdf'))
     expect(r.waarschuwing).toBeUndefined()
   })
+
+  it('passend maken: referentie is het sjabloon met lege velden, alleen langere vakken, meldingen terug', async () => {
+    let referentieTekst: string[] = []
+    let namenTekst: string[] = []
+    let referentiePad = ''
+    const r = await maakDocument(sales, T, opdracht, 'Test', async (docx, opties) => {
+      referentiePad = opties.referentie!
+      referentieTekst = docxTekst(fs.readFileSync(referentiePad))
+      namenTekst = docxTekst(fs.readFileSync(opties.referentieNamen!))
+      expect(opties.vakken).toEqual([]) // het mini-sjabloon heeft geen tekstvakken
+      fs.writeFileSync(docx.replace(/\.docx$/, '.pdf'), '%PDF')
+      return { ok: true, pdf: docx.replace(/\.docx$/, '.pdf'), passend: ['TextBox 5'], klein: ['Aan: Jan'], pastNiet: ['Organisatie naam: X'] }
+    })
+    expect(referentieTekst).toEqual(['Aan:  ()', 'Basispakket €', 'Totaal € '])
+    expect(namenTekst).toEqual(['Aan: «Aan» («Klant»)', 'Basispakket €«P_Basis»', 'Totaal € «Totaal»'])
+    expect(fs.existsSync(referentiePad)).toBe(false) // tijdelijke referentie opgeruimd
+    expect(r.passend).toBe(1)
+    expect(r.waarschuwing).toMatch(/Past niet goed in het vak.*Organisatie naam: X.*Flink verkleind.*Aan: Jan/)
+  })
 })

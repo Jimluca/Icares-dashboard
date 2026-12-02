@@ -61,6 +61,7 @@ ALGEMEEN = [
 ]
 
 EXTRA = {
+    "offerte-ip-light.docx": [(r"^€000\s*$", "€«B_ExtraProfessional»")],  # bedrag extra accounts
     "licentie-ipi.docx": [(r"€\s?«P_IPI0» \+ €5 per optie: €«P_IPI1» - €«P_IPI9»", "€«P_IPI0» per cliënt; met opties €«P_IPI1» tot €«P_IPI9»")],
     "licentie-quest.docx": [
         (r"^XXXX\s*$", "«Klant»"),
@@ -72,6 +73,10 @@ EXTRA = {
         (r"Schooljaar 2026/2027", "Schooljaar «Schooljaar»"),
         (r"Licentie ingaand op 1 augustus 2026 t/m 31 juli 2027", "Licentie ingaand op «Ingangsdatum» t/m «Einddatum»"),
         (r"Op basis van xxx leerlingen", "Op basis van «Leerlingen» leerlingen"),
+        (r"^€0\s*$", "€ «BTW_bedrag»", r"CRKBO-registratie"),
+        # Vrijgesteld is de standaard voor Quest; bij een andere BTW-keuze het juiste label
+        (r"^BTW vrijgesteld i\.v\.m\.\s*$", "«#vrijgesteld»BTW vrijgesteld i.v.m. «/vrijgesteld»«^vrijgesteld»«BTW_label»«/vrijgesteld»"),
+        (r"^CRKBO-registratie\s*$", "«#vrijgesteld»CRKBO-registratie«/vrijgesteld»"),
     ],
     "offerte-skills-match.docx": [(r"^(Aan:)\s*$", r"\1 «Aan», «Klant»")],
     "offerte-skills-match-combi.docx": [
@@ -90,6 +95,7 @@ EXTRA = {
         (r"^€630$", "€ «BTW_bedrag»"),
         (r"^€3\.630$", "€ «Totaal_incl»"),
         (r"^Naam Aanbieder$", "«Medewerker»"),
+        (r"^BTW 21%\s*$", "«BTW_label»"),
     ],
     "offerte-training.docx": [
         (r"^PIETJE PUK$", "«Aan»"),
@@ -101,7 +107,8 @@ EXTRA = {
         (r"€\s?00,-", "€ «B_Km»"),
         # Volgorde in het document (elk vak staat er twee keer in: Word en de reserveversie voor oud Word)
         (r"^€xxx\s*$", ["€ «Totaal»", "€ «Totaal»", "€ «BTW_bedrag»", "€ «BTW_bedrag»", "€ «Totaal_incl»", "€ «Totaal_incl»"]),
-        (r"^Pietje Puk$", "«Aan»"),
+        (r"^Pietje Puk$", "«Aan1»"),  # onder de handtekening: één persoon
+        (r"^BTW \(21%\)\s*$", "«BTW_label»"),
     ],
 }
 
@@ -157,6 +164,103 @@ def vervang_in_alinea(p, regels, log, vorige=''):
     return "".join(uit) + p[last:]
 
 
+def alternatief_blok(xml, pos):
+    """Begin en eind van het binnenste <mc:AlternateContent>-blok (Word-tekening + reserveversie) rond pos."""
+    start, eind = -1, -1
+    for m in re.finditer(r"<mc:AlternateContent>", xml[:pos]):
+        diepte, i = 0, m.start()
+        for t in re.finditer(r"</?mc:AlternateContent>", xml[m.start():]):
+            diepte += -1 if t.group(0).startswith("</") else 1
+            if diepte == 0:
+                i = m.start() + t.end(); break
+        if i > pos:
+            start, eind = m.start(), i  # later begin = dieper genest
+    return start, eind
+
+
+def tekening(xml, naam):
+    """Alle (begin, eind) van de tekenblokken waarvan de buitenste vorm deze naam heeft."""
+    uit = []
+    for m in re.finditer(r'<wp:docPr\b[^>]*\bname="%s"' % re.escape(naam), xml):
+        b, e = alternatief_blok(xml, m.start())
+        if b >= 0:
+            uit.append((b, e))
+    return uit
+
+
+def vormen_herstellen(naam, xml, log):
+    """Ontwerpfouten die al in de Format-bestanden zitten: tekst die over lijnen of andere tekst valt."""
+    if naam == "offerte-skills-match.docx":
+        # Een los, geplakt plaatje 'Handtekening tekenbevoegde: ____' (Group 24) ligt over 'Datum:' heen
+        for b, e in reversed(tekening(xml, "Group 24")):
+            if "Afbeelding" in xml[b:e]:
+                xml = xml[:b] + xml[e:]; log["los plaatje handtekening weg"] = log.get("los plaatje handtekening weg", 0) + 1
+        # De lijst met extra instrumenten loopt onder de handtekeningregels door: regelafstand 16,5 -> 13,5 pt
+        for vak in ("TextBox 10", "TextBox 16"):
+            for b, e in reversed(tekening(xml, vak)):
+                blok = xml[b:e]
+                if "Beroepsaspecten" in blok or blok.count("«P_Instrument»") >= 5:
+                    xml = xml[:b] + blok.replace('w:line="330" w:lineRule="exact"', 'w:line="270" w:lineRule="exact"') + xml[e:]
+                    log["lijst extra instrumenten compacter"] = log.get("lijst extra instrumenten compacter", 0) + 1
+    if naam == "offerte-ip-light.docx":
+        # Pagina 3 van O4 heeft twee varianten over elkaar: basispakket en groot/compleet. Alle vormen staan in één
+        # alinea: eerst de basisvariant (t/m AutoShape 32), dan de groot/compleet-variant (t/m TextBox 30).
+        # Met een voorwaarde blijft alleen de variant van het gekozen pakket staan.
+        def run_rond(blok_begin, blok_eind):
+            b = max(xml.rfind("<w:r>", 0, blok_begin), xml.rfind("<w:r ", 0, blok_begin))
+            e = xml.find("</w:r>", blok_eind) + len("</w:r>")
+            return b, e
+        basis_titel = [t for t in tekening(xml, "TextBox 8") if "BASISPAKKET" in xml[t[0]:t[1]]]
+        basis_eind = tekening(xml, "AutoShape 32")
+        groot_eind = [t for t in tekening(xml, "TextBox 30") if "Profielkeuze" in xml[t[0]:t[1]]]
+        if len(basis_titel) == 1 and len(basis_eind) == 1 and len(groot_eind) == 1:
+            b0, _ = run_rond(*basis_titel[0])
+            _, b1 = run_rond(*basis_eind[0])
+            _, g1 = run_rond(*groot_eind[0])
+            # (alle drie staan in dezelfde alinea van de hoofdtekst; daartussen zitten alleen tekeningen)
+            if b0 < b1 < g1:
+                tag = lambda t: f'<w:r><w:t>{t}</w:t></w:r>'
+                xml = xml[:b0] + tag("«#basispakket»") + xml[b0:b1] + tag("«/basispakket»") + tag("«^basispakket»") + xml[b1:g1] + tag("«/basispakket»") + xml[g1:]
+                log["basis- en groot/compleet-pagina gescheiden"] = 1
+        # In de groot/compleet-variant staat bij 'Extra account' de prijs van Compleet (kopieerfout in O4):
+        # het vak op de hoogte van die regel (±482 pt) krijgt het bedrag van de extra accounts
+        for b, e in tekening(xml, "TextBox 16"):
+            blok = xml[b:e]
+            pv = re.search(r'<wp:positionV relativeFrom="paragraph">\s*<wp:posOffset>(\d+)', blok)
+            if pv and 6050000 < int(pv.group(1)) < 6200000 and "«P_Compleet»" in blok:
+                xml = xml[:b] + blok.replace("«P_Compleet»", "«B_ExtraProfessional»") + xml[e:]
+                log["bedrag extra account (groot/compleet)"] = 1
+                break
+        # De titel van de basisvariant staat gespiegeld (op zijn kop)
+        for b, e in tekening(xml, "TextBox 8"):
+            if "BASISPAKKET" in xml[b:e] and 'flipV="1"' in xml[b:e]:
+                xml = xml[:b] + xml[b:e].replace(' flipV="1"', "") + xml[e:]
+                log["titel basispakket rechtgezet"] = 1
+                break
+    if naam == "licentie-ip-vijf.docx":
+        # 'Datum activatie : «Ingangsdatum»' staat in een smal vak en brak af (de datum half op de schrijfstreep):
+        # niet afbreken, dan staat de datum op één regel op de streep
+        def een_regel(m):
+            blok = m.group(0)
+            if "Datum activatie" not in blok:
+                return blok
+            body = re.search(r"<wps:bodyPr[^>]*>", blok).group(0)
+            log["datum activatie op één regel"] = log.get("datum activatie op één regel", 0) + 1
+            nieuw = re.sub(r'wrap="\w+"', 'wrap="none"', body) if "wrap=" in body else body.replace("<wps:bodyPr", '<wps:bodyPr wrap="none"', 1)
+            return blok.replace(body, nieuw)
+        xml = re.sub(r"<wps:wsp\b(?:(?!</wps:wsp>).)*?</wps:wsp>", een_regel, xml, flags=re.S)
+    if naam == "licentie-quest.docx":
+        # De lijn tussen BTW en Totaal loopt door 'CRKBO-registratie': 7 pt lager
+        def lager(m):
+            y = int(m.group(2))
+            if 7200000 < y < 7330000:
+                log["lijn onder BTW lager"] = log.get("lijn onder BTW lager", 0) + 1
+                return m.group(1) + str(y + 7 * 12700) + m.group(3)
+            return m.group(0)
+        xml = re.sub(r'(<wps:cNvPr\b[^>]*name="AutoShape 6"[\s\S]{0,400}?<a:off x="-?\d+" y=")(\d+)(")', lager, xml)
+    return xml
+
+
 def verwerk(xml, regels, log):
     vorige = ['']
     def een(m):
@@ -183,10 +287,14 @@ for bron, naam, product, prijzen in SJABLONEN:
     log = {}
     regels = EXTRA.get(naam, []) + regels
     xml = verwerk(xml, regels, log)
-    # Kleine tekstvakken met alleen een bedrag niet laten afbreken (een hoger bedrag is soms iets breder)
+    xml = vormen_herstellen(naam, xml, log)
+    # Kleine tekstvakken met alleen een bedrag niet laten afbreken (een hoger bedrag is soms iets breder).
+    # Alleen bij bedragvelden: tekstvelden (namen, adressen) moeten juist binnen hun breedte blijven.
     def geen_afbreken(m):
         tekst = "".join(t.group(2) for t in T.finditer(m.group(1)))
-        if "«" in tekst and len(tekst) < 40:
+        velden_vak = re.findall(r"«[#/^]?([^«»]+)»", tekst)
+        alleen_bedragen = velden_vak and all(re.match(r"^(P\d*_|B_|N_|Totaal|BTW_bedrag)", v) for v in velden_vak)
+        if alleen_bedragen and len(tekst) < 40:
             log["tekstvak niet afbreken"] = log.get("tekstvak niet afbreken", 0) + 1
             blok = m.group(0)
             body = re.search(r"<wps:bodyPr[^>]*>", blok).group(0)

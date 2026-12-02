@@ -17,7 +17,7 @@ describe('PDF met Word', () => {
         const docx = path.join(map, 'Offerte_Test_Klant met spaties_1-12-2026.docx')
         fs.writeFileSync(docx, vulSjabloon(miniDocx(alinea('Offerte voor «Klant»')), { Klant: 'Arbotaal' }))
         const r = await naarPdf(docx)
-        expect(r).toEqual({ ok: true, pdf: docx.replace(/\.docx$/, '.pdf') })
+        expect(r).toMatchObject({ ok: true, pdf: docx.replace(/\.docx$/, '.pdf') })
         expect(fs.readFileSync(docx.replace(/\.docx$/, '.pdf')).subarray(0, 4).toString()).toBe('%PDF')
       } finally {
         fs.rmSync(map, { recursive: true, force: true })
@@ -33,7 +33,7 @@ describe('PDF met Word', () => {
       try {
         const docx = path.join(map, 'kapot.docx')
         fs.writeFileSync(docx, 'dit is geen Word-bestand')
-        const r = await naarPdf(docx, 60000)
+        const r = await naarPdf(docx, { timeoutMs: 60000 })
         expect(r.ok).toBe(false)
       } finally {
         fs.rmSync(map, { recursive: true, force: true })

@@ -217,6 +217,8 @@ export function documentData(k: Keuze, u: Uitkomst, t: Prijstabel, klant: Klantg
     // keuze
     Product: productInfo(k.product).naam,
     Pakket: pakketTekst(k),
+    // Voorwaarde: sjablonen met een pagina voor het basispakket en een voor groot/compleet (offerte IP Light)
+    basispakket: k.pakket === 'basis',
     Staffel: k.staffel ? String(k.staffel) : '',
     Clienten: String(k.product === 'skills-match' ? (k.bundel === 'mini' || k.bundel === 'combi-mini' ? 20 : 100) : (k.clienten ?? '')),
     Leerlingen: String(k.leerlingen ?? ''),
