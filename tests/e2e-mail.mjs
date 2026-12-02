@@ -136,7 +136,7 @@ try {
   await page.waitForTimeout(100)
   const knop = await versturen.boundingBox()
   const kop = await venster.locator('.modal-head').boundingBox()
-  ok('Versturen bovenaan en zichtbaar na scrollen', !!knop && !!kop && knop.y >= kop.y + kop.height - 1 && knop.y < kop.y + kop.height + 40, JSON.stringify({ knop, kop }))
+  ok('Versturen in de titelbalk, ook na scrollen zichtbaar', !!knop && !!kop && knop.y >= kop.y && knop.y + knop.height <= kop.y + kop.height, JSON.stringify({ knop, kop }))
   await page.screenshot({ path: path.join(shots, 'mail-nieuw.png') })
 
   // Sluiten zonder versturen vraagt eerst om bevestiging (weigeren: venster blijft)
