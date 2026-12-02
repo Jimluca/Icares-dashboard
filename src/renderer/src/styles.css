@@ -415,3 +415,6 @@ tr.inactive-row td:first-child, tr.inactive-row td:nth-child(2) { color: var(--m
 .org-som td.right { padding-left: 24px; white-space: nowrap; font-weight: 600; }
 .org-som tr.tussen td { border-top: 1px solid var(--line); }
 .org-som tr.totaal td { border-top: 2px solid var(--ink); padding-top: 10px; font-size: 18px; font-weight: 700; }
+.org-scroll { overflow-x: auto; }
+.verschil { display: inline-flex; flex-direction: column; gap: 1px; }
+.verschil .trend { white-space: nowrap; }

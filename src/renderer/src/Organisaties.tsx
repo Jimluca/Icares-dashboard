@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
-import { plusDagen, vandaagLokaal } from '../../shared/organisaties/periode'
+import { datumTekst, periodeNaam, periodeTekst, plusDagen, vandaagLokaal } from '../../shared/organisaties/periode'
 import {
   ORG_PRODUCTEN,
   PRODUCT_NAMEN,
@@ -28,72 +28,45 @@ const GROEPEN: { id: OrgGroep; label: string }[] = [
   { id: 'overig', label: 'Overig' }
 ]
 
-// ---------- periodes in woorden ----------
+// ---------- periodes in woorden (periodeNaam en periodeTekst staan in shared/organisaties/periode) ----------
 
-/** 'YYYY-MM-DD' → '1-3-2026' */
-function datum(dag: string): string {
-  const [j, m, d] = dag.split('-').map(Number)
-  return `${d}-${m}-${j}`
-}
-
-/** Periode met de laatste dag erbij, bijv. "1-3-2026 t/m 28-2-2027". */
-function periodeTekst(p: Periode): string {
-  return `${datum(p.van)} t/m ${datum(plusDagen(p.tot, -1))}`
-}
-
-/** Korte naam: "2026" als de periode precies een kalenderjaar is, anders "1-3-2026 t/m 28-2-2027". */
-function periodeNaam(p: Periode): string {
-  const j = Number(p.van.slice(0, 4))
-  return p.van === `${j}-01-01` && p.tot === `${j + 1}-01-01` ? String(j) : periodeTekst(p)
-}
-
-/** "in 2026" of "van 1-3-2026 t/m 28-2-2027". */
+/** "in 2026", "in aug 2025 – jul 2026" of "van 10-1-2026 t/m 19-1-2026". */
 function inPeriode(p: Periode): string {
   const n = periodeNaam(p)
-  return /^\d{4}$/.test(n) ? `in ${n}` : `van ${n}`
+  return n.includes('t/m') ? `van ${n}` : `in ${n}`
 }
 
-/** "2026 (1-1-2026 t/m 31-12-2026)" of alleen de datums. */
+/** "2026 (1-1-2026 t/m 31-12-2026)", "aug 2025 – jul 2026 (1-8-2025 t/m 31-7-2026)" of alleen de datums. */
 function periodeVol(p: Periode): string {
   const n = periodeNaam(p)
-  return /^\d{4}$/.test(n) ? `${n} (${periodeTekst(p)})` : n
+  const t = periodeTekst(p)
+  return n === t ? t : `${n} (${t})`
 }
 
 /** De dag waarop de professionals geteld zijn: de laatste dag van de periode, of vandaag als die nog niet voorbij is. */
 function peildag(p: Periode): string {
   const vandaag = vandaagLokaal()
   const laatste = plusDagen(p.tot, -1)
-  return laatste >= vandaag ? `${datum(vandaag)} (vandaag)` : datum(laatste)
+  return laatste >= vandaag ? `${datumTekst(vandaag)} (vandaag)` : datumTekst(laatste)
 }
 
 // ---------- kleine onderdelen ----------
 
-/** Stijging of daling, met waartegen vergeleken is. */
+/** Stijging of daling; daaronder (op een eigen regel) waartegen vergeleken is. */
 function Verschil({ t, tov }: { t: Telling; tov: string }) {
   const v = verandering(t)
-  const tegen = <span className="muted small"> t.o.v. {tov}</span>
-  if (v.soort === 'nieuw')
-    return (
-      <span className="nowrap">
-        <span className="trend trend-op">nieuw</span>
-        {tegen}
-      </span>
-    )
-  if (v.soort === 'gelijk')
-    return (
-      <span className="nowrap">
-        <span className="trend">gelijk</span>
-        {tegen}
-      </span>
-    )
   const op = v.soort === 'stijging'
   return (
-    <span className="nowrap">
-      <span className={`trend ${op ? 'trend-op' : 'trend-af'}`} title={op ? 'Stijging' : 'Daling'}>
-        {op ? '▲' : '▼'} {op ? '+' : ''}
-        {v.verschil} ({v.procent}%)
-      </span>
-      {tegen}
+    <span className="verschil">
+      {v.soort === 'nieuw' && <span className="trend trend-op">nieuw</span>}
+      {v.soort === 'gelijk' && <span className="trend">gelijk</span>}
+      {(v.soort === 'stijging' || v.soort === 'daling') && (
+        <span className={`trend ${op ? 'trend-op' : 'trend-af'}`} title={op ? 'Stijging' : 'Daling'}>
+          {op ? '▲' : '▼'} {op ? '+' : ''}
+          {v.verschil} ({v.procent}%)
+        </span>
+      )}
+      <span className="tov muted small">t.o.v. {tov}</span>
     </span>
   )
 }
@@ -242,7 +215,7 @@ export function Organisaties() {
       {!data && laden && <p className="muted">Gegevens ophalen uit Icares Professional…</p>}
       {data && lijst.length === 0 && <Empty>{zoek ? 'Geen organisaties gevonden.' : 'Geen organisaties in deze groep.'}</Empty>}
       {data && lijst.length > 0 && (
-        <div className="card">
+        <div className="card org-scroll">
           <table className="table org-tabel">
             <thead>
               <tr>
@@ -301,11 +274,25 @@ export function Organisaties() {
   )
 }
 
-function PeriodeKiezer({ keuze, onChange }: { keuze: PeriodeKeuze; onChange: (k: PeriodeKeuze) => void }) {
+/**
+ * Licentiejaar of een eigen periode (van … tot en met …).
+ * `standaard` = de datums die klaarstaan bij "Van … tot …" (bijv. het licentiejaar van de organisatie).
+ */
+function PeriodeKiezer({
+  keuze,
+  onChange,
+  standaard,
+  uitlegLicentiejaar = 'Per organisatie het huidige licentiejaar, vergeleken met het licentiejaar ervoor.'
+}: {
+  keuze: PeriodeKeuze
+  onChange: (k: PeriodeKeuze) => void
+  standaard?: Periode
+  uitlegLicentiejaar?: string
+}) {
   const vandaag = vandaagLokaal()
   const [eigen, setEigen] = useState(keuze.soort === 'eigen')
-  const [van, setVan] = useState(keuze.soort === 'eigen' ? keuze.van : `${vandaag.slice(0, 4)}-01-01`)
-  const [tot, setTot] = useState(keuze.soort === 'eigen' ? keuze.tot : vandaag)
+  const [van, setVan] = useState(keuze.soort === 'eigen' ? keuze.van : (standaard?.van ?? `${vandaag.slice(0, 4)}-01-01`))
+  const [tot, setTot] = useState(keuze.soort === 'eigen' ? keuze.tot : standaard ? plusDagen(standaard.tot, -1) : vandaag)
   return (
     <div className="org-periode">
       <div className="chips" role="group" aria-label="Periode">
@@ -318,7 +305,17 @@ function PeriodeKiezer({ keuze, onChange }: { keuze: PeriodeKeuze; onChange: (k:
         >
           Licentiejaar
         </button>
-        <button className={`chip ${eigen ? 'on' : ''}`} onClick={() => setEigen(true)}>
+        <button
+          className={`chip ${eigen ? 'on' : ''}`}
+          onClick={() => {
+            // Begin bij de periode die je nu ziet
+            if (!eigen && keuze.soort === 'licentiejaar' && standaard) {
+              setVan(standaard.van)
+              setTot(plusDagen(standaard.tot, -1))
+            }
+            setEigen(true)
+          }}
+        >
           Van … tot …
         </button>
       </div>
@@ -337,7 +334,7 @@ function PeriodeKiezer({ keuze, onChange }: { keuze: PeriodeKeuze; onChange: (k:
       )}
       <span className="muted small">
         {keuze.soort === 'licentiejaar'
-          ? 'Per organisatie het huidige licentiejaar, vergeleken met het licentiejaar ervoor.'
+          ? uitlegLicentiejaar
           : `${periodeTekst({ van: keuze.van, tot: plusDagen(keuze.tot, 1) })}, vergeleken met een even lange periode ervoor.`}
       </span>
     </div>
@@ -346,7 +343,9 @@ function PeriodeKiezer({ keuze, onChange }: { keuze: PeriodeKeuze; onChange: (k:
 
 // ---------- detail ----------
 
-function OrgDetailScherm({ orgId, keuze, onTerug }: { orgId: number; keuze: PeriodeKeuze; onTerug: () => void }) {
+function OrgDetailScherm({ orgId, keuze: lijstKeuze, onTerug }: { orgId: number; keuze: PeriodeKeuze; onTerug: () => void }) {
+  // Eigen periodekeuze per organisatie; begint met wat in de lijst gekozen was
+  const [keuze, setKeuze] = useState<PeriodeKeuze>(lijstKeuze)
   const [d, setD] = useState<OrgDetail | null>(null)
   const [fout, setFout] = useState('')
   const [laden, setLaden] = useState(false)
@@ -397,6 +396,12 @@ function OrgDetailScherm({ orgId, keuze, onTerug }: { orgId: number; keuze: Peri
               Aanpassen
             </button>
           </header>
+          <PeriodeKiezer
+            keuze={keuze}
+            onChange={setKeuze}
+            standaard={r.periode}
+            uitlegLicentiejaar="Het huidige licentiejaar van deze organisatie, vergeleken met het licentiejaar ervoor."
+          />
           {d.waarschuwingen.map((w) => (
             <div key={w} className="notice notice-warn">
               {w}
@@ -548,7 +553,7 @@ function Instrumenten({ lijst, nu, vorig }: { lijst: InstrumentTelling[]; nu: Pe
     { titel: 'Overig', rijen: lijst.filter((i) => !i.begeleiding) }
   ].filter((g) => g.rijen.length)
   return (
-    <div className="card">
+    <div className="card org-scroll">
       <table className="table org-instrumenten">
         <thead>
           <tr>

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { controleerKeuze, eigenPeriode, isDag, licentiejaar, periodesVoor, plusDagen, verjaardag } from '../src/shared/organisaties/periode'
+import { controleerKeuze, eigenPeriode, isDag, licentiejaar, periodeNaam, periodesVoor, periodeTekst, plusDagen, verjaardag } from '../src/shared/organisaties/periode'
 
 describe('datums', () => {
   it('herkent geldige datums', () => {
@@ -90,6 +90,22 @@ describe('eigen periode', () => {
     const org = { licentieStart: '2019-03-01' }
     expect(periodesVoor({ soort: 'licentiejaar' }, org, '2026-12-02').nu.van).toBe('2026-03-01')
     expect(periodesVoor({ soort: 'eigen', van: '2026-01-01', tot: '2026-01-31' }, org, '2026-12-02').nu.van).toBe('2026-01-01')
+  })
+})
+
+describe('periodes in woorden', () => {
+  it('kalenderjaar, hele maanden en losse datums', () => {
+    expect(periodeNaam({ van: '2026-01-01', tot: '2027-01-01' })).toBe('2026')
+    expect(periodeNaam({ van: '2025-08-01', tot: '2026-08-01' })).toBe('aug 2025 – jul 2026')
+    expect(periodeNaam({ van: '2026-01-01', tot: '2026-04-01' })).toBe('jan – mrt 2026')
+    expect(periodeNaam({ van: '2026-05-01', tot: '2026-06-01' })).toBe('mei 2026')
+    expect(periodeNaam({ van: '2025-12-01', tot: '2026-01-01' })).toBe('dec 2025')
+    expect(periodeNaam({ van: '2026-01-10', tot: '2026-01-20' })).toBe('10-1-2026 t/m 19-1-2026')
+    expect(periodeNaam({ van: '2027-02-28', tot: '2028-02-29' })).toBe('28-2-2027 t/m 28-2-2028')
+  })
+
+  it('periodeTekst met de laatste dag erbij', () => {
+    expect(periodeTekst({ van: '2025-08-01', tot: '2026-08-01' })).toBe('1-8-2025 t/m 31-7-2026')
   })
 })
 

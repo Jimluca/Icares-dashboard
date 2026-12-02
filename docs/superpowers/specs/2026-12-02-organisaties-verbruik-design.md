@@ -56,8 +56,13 @@ Bovenaan het scherm kies je de periode:
   ervoor en is even lang. Bij hele maanden is dat evenveel maanden: "heel 2025" wordt vergeleken met "heel 2024",
   en een kwartaal met het kwartaal ervoor. Anders is het evenveel dagen.
 
-Elke periode staat in het scherm met een naam: "2026" als het precies een kalenderjaar is, anders de datums
-("1-3-2026 t/m 28-2-2027").
+Elke periode staat in het scherm met een korte naam: "2026" bij precies een kalenderjaar, "aug 2025 – jul 2026"
+of "jan – mrt 2026" bij hele maanden, anders de datums ("10-1-2026 t/m 19-1-2026"). In het detailscherm staan de
+precieze datums er ook bij.
+
+Het detailscherm heeft een **eigen periodekeuze**. Die begint met wat in de lijst gekozen was; zo bekijk je per
+organisatie het licentiejaar of een eigen periode, zonder dat de lijst verandert. Bij "Van … tot …" staan de datums
+klaar op de periode die je op dat moment ziet.
 
 ### Stijging en daling
 

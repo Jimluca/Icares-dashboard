@@ -89,6 +89,40 @@ export function periodesVoor(keuze: PeriodeKeuze, org: { licentieStart: string |
   return keuze.soort === 'eigen' ? eigenPeriode(keuze.van, keuze.tot) : licentiejaar(org.licentieStart, vandaag)
 }
 
+// ---------- periodes in woorden (voor het scherm) ----------
+
+const MAANDEN = ['jan', 'feb', 'mrt', 'apr', 'mei', 'jun', 'jul', 'aug', 'sep', 'okt', 'nov', 'dec']
+
+/** 'YYYY-MM-DD' → '1-3-2026' */
+export function datumTekst(dag: string): string {
+  const { j, m, d } = ontleed(dag)
+  return `${d}-${m}-${j}`
+}
+
+/** Met de laatste dag erbij: "1-3-2026 t/m 28-2-2027". */
+export function periodeTekst(p: Periode): string {
+  return `${datumTekst(p.van)} t/m ${datumTekst(plusDagen(p.tot, -1))}`
+}
+
+/**
+ * Korte naam voor in kolomkoppen en "t.o.v.":
+ * - precies een kalenderjaar: "2026"
+ * - hele maanden: "aug 2025 – jul 2026", "jan – mrt 2026" of "mei 2026"
+ * - anders de datums: "10-1-2026 t/m 19-1-2026"
+ */
+export function periodeNaam(p: Periode): string {
+  const a = ontleed(p.van)
+  const b = ontleed(p.tot)
+  if (a.d !== 1 || b.d !== 1) return periodeTekst(p)
+  if (a.m === 1 && b.m === 1 && b.j === a.j + 1) return String(a.j)
+  const laatste = ontleed(plusDagen(p.tot, -1))
+  const begin = MAANDEN[a.m - 1]
+  const eind = MAANDEN[laatste.m - 1]
+  if (a.j === laatste.j && a.m === laatste.m) return `${begin} ${a.j}`
+  if (a.j === laatste.j) return `${begin} – ${eind} ${a.j}`
+  return `${begin} ${a.j} – ${eind} ${laatste.j}`
+}
+
 /** Controleert een periodekeuze die van buiten komt (IPC). */
 export function controleerKeuze(k: unknown): PeriodeKeuze {
   const x = k as { soort?: unknown; van?: unknown; tot?: unknown } | null

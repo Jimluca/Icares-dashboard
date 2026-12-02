@@ -214,6 +214,41 @@ try {
   await main.getByRole('heading', { name: 'Albeda' }).waitFor()
   ok('eigen periode: indicatie-waarschuwing', (await main.innerText()).includes('alleen een indicatie'))
   await page.screenshot({ path: path.join(shots, 'organisaties-eigen-periode.png') })
+
+  // Periode van augustus t/m juli: korte namen, en niets loopt buiten de kaart
+  const pastBinnen = () =>
+    page.evaluate(() => [...document.querySelectorAll('main .card, main .org-tegel')].every((el) => el.scrollWidth <= el.clientWidth + 1))
+  ok('detail: alles past binnen de kaarten', await pastBinnen())
+  await main.getByRole('button', { name: 'Terug naar de lijst' }).click()
+  await main.getByLabel('Van', { exact: true }).fill(`${Y - 1}-08-01`)
+  await main.getByLabel('Tot en met').fill(`${Y}-07-31`)
+  await main.getByRole('button', { name: 'Toepassen' }).click()
+  await main.getByText(`t.o.v. aug ${Y - 2} – jul ${Y - 1}`).first().waitFor()
+  const kop = (await main.locator('thead').innerText()).replace(/\s+/g, ' ')
+  ok(`aug–jul: kolomkoppen "aug ${Y - 1} – jul ${Y}"`, kop.includes(`Nieuwe cliënten aug ${Y - 1} – jul ${Y}`) && kop.includes(`aug ${Y - 2} – jul ${Y - 1}`), kop)
+  ok('lijst: alles past binnen de kaart', await pastBinnen())
+  await page.screenshot({ path: path.join(shots, 'organisaties-aug-jul.png') })
+  await main.getByRole('button', { name: 'Albeda' }).click()
+  await main.getByRole('heading', { name: 'Albeda' }).waitFor()
+  ok('aug–jul detail: volledige datums bovenaan', (await main.locator('.org-feiten').innerText()).includes(`aug ${Y - 1} – jul ${Y} (1-8-${Y - 1} t/m 31-7-${Y})`))
+  ok('aug–jul detail: alles past binnen de kaarten', await pastBinnen())
+  await page.screenshot({ path: path.join(shots, 'organisaties-aug-jul-detail.png') })
+
+  // Periode per organisatie: in het detailscherm zelf kiezen
+  await main.getByRole('button', { name: 'Licentiejaar', exact: true }).click()
+  await main.locator('.org-feiten').getByText(`${Y} (1-1-${Y} t/m 31-12-${Y})`).waitFor()
+  ok('detail: terug naar het licentiejaar van deze organisatie', (await main.locator('.org-feiten').innerText()).includes('Licentiejaar'))
+  await main.getByRole('button', { name: 'Van … tot …' }).click()
+  ok('detail: datums staan klaar op het licentiejaar', (await main.getByLabel('Van', { exact: true }).inputValue()) === `${Y}-01-01` && (await main.getByLabel('Tot en met').inputValue()) === `${Y}-12-31`)
+  await main.getByLabel('Tot en met').fill(`${Y}-03-31`)
+  await main.getByRole('button', { name: 'Toepassen' }).click()
+  await main.locator(".org-tegel").getByText(`Nieuwe cliënten in jan – mrt ${Y}`).waitFor()
+  const t2 = (await main.locator('.org-tegel').first().innerText()).replace(/\s+/g, ' ')
+  ok(`detail: eigen periode jan – mrt ${Y}, t.o.v. okt – dec ${Y - 1}`, t2.includes('230') && t2.includes(`t.o.v. okt – dec ${Y - 1}`), t2)
+  await page.screenshot({ path: path.join(shots, 'organisaties-detail-eigen-periode.png') })
+  await main.getByRole('button', { name: 'Terug naar de lijst' }).click()
+  await main.locator('thead').getByText(`Nieuwe cliënten aug ${Y - 1} – jul ${Y}`).waitFor()
+  ok('lijst houdt zijn eigen periode', true)
 } catch (e) {
   fails++
   console.log('Afgebroken:', e.message.split('\n')[0])
