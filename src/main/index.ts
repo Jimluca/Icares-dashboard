@@ -27,15 +27,15 @@ import { loadSettings, saveSettings } from './settings'
 import { openVault, readVaultFile, VaultError, writeVaultFile, type VaultSession } from './vault/vault'
 import { parseTotp, totpCode } from './vault/totp'
 import * as m365 from './m365/service'
+import { controleerBijlagen, mailboxen, verstuur } from './mail/combell'
+import { bewaarHandtekening, bewaarLaatsteVan, voorkeurenVan } from './mail/voorkeuren'
+import type { MailConcept } from '../shared/mail'
 import { laadPrijzen, slaPrijzenOp } from './prijzen/opslag'
 import { maakDocument } from './documenten/service'
 import { naarPdf } from './documenten/pdf'
 import { GEEN_SLEUTEL, kiesWefactSleutel, WeFact } from './wefact/client'
 import { controleerPrijstabel } from '../shared/prijzen/jaar'
 import { findQrPayloads, parseMigration, toOtpauthUri } from './vault/qr'
-import { controleerBijlagen, mailboxen, verstuur } from './mail/combell'
-import { bewaarHandtekening, bewaarLaatsteVan, voorkeurenVan } from './mail/voorkeuren'
-import type { MailConcept } from '../shared/mail'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 
