@@ -386,3 +386,24 @@ tr.inactive-row td:first-child, tr.inactive-row td:nth-child(2) { color: var(--m
 .debiteur-lijst { display: flex; flex-direction: column; gap: 4px; max-height: 220px; overflow: auto; }
 .debiteur { display: flex; justify-content: space-between; gap: 10px; text-align: left; border: 1px solid var(--line); background: #fff; border-radius: 8px; padding: 8px 12px; cursor: pointer; }
 .debiteur:hover { border-color: var(--primary); background: var(--primary-soft); }
+
+/* ---------- organisaties ---------- */
+.org-periode { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; margin-bottom: 12px; }
+.org-periode .chips { margin: 0; }
+.org-balk { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-bottom: 8px; }
+.org-rij { cursor: pointer; }
+.org-rij:hover td { background: #faf9ff; }
+.link-btn.org-naam { font-size: 14px; font-weight: 600; text-align: left; color: var(--ink); }
+.org-rij:hover .org-naam { color: var(--primary); }
+.trend { font-weight: 650; white-space: nowrap; color: var(--muted); }
+.trend-op { color: var(--ok); }
+.trend-af { color: var(--danger); }
+.org-feiten { display: flex; flex-wrap: wrap; gap: 6px 24px; margin: 0 0 16px; }
+.org-feiten > div { display: flex; flex-direction: column; gap: 2px; }
+.org-tegels { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 12px; margin-bottom: 16px; }
+.org-tegel { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; display: flex; flex-direction: column; gap: 4px; }
+.org-tegel .getal { font-size: 26px; font-weight: 700; }
+.org-extra { border-left: 4px solid var(--line); }
+.org-extra.te-veel { border-left-color: var(--warn); }
+.org-extra .bedrag { font-size: 20px; font-weight: 700; }
+.org-groep td { background: #f4f3fb; font-size: 11.5px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); font-weight: 650; padding: 6px 8px; }

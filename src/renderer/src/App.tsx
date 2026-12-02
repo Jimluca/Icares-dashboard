@@ -7,12 +7,13 @@ import { useM365Status } from './m365'
 import { WieIsWie } from './WieIsWie'
 import { Administratie } from './Administratie'
 import { Offertes } from './Offertes'
+import { Organisaties } from './Organisaties'
 import { Passwords } from './Passwords'
 import { Scripts } from './Scripts'
 import { ThisPc } from './ThisPc'
 import { Icon, Modal, useAction, useToast } from './ui'
 
-type Page = 'documenten' | 'wieiswie' | 'passwords' | 'scripts' | 'pc' | 'admin' | 'administratie' | 'offertes'
+type Page = 'documenten' | 'wieiswie' | 'passwords' | 'scripts' | 'pc' | 'admin' | 'administratie' | 'offertes' | 'organisaties'
 
 export function App() {
   const [session, setSession] = useState<SessionInfo | null | undefined>(undefined)
@@ -114,6 +115,7 @@ function Shell({ session, onLogout, onRefresh }: { session: SessionInfo; onLogou
   const isSuper = session.role === 'superadmin'
   const canAdministratie = isSuper || session.scriptIds.includes('administratie')
   const canOffertes = isSuper || session.scriptIds.includes('offertes')
+  const canOrganisaties = isSuper || session.scriptIds.includes('organisaties')
   const nav: { id: Page; label: string; icon: Parameters<typeof Icon>[0]['name'] }[] = [
     { id: 'documenten', label: 'Documenten', icon: 'doc' },
     { id: 'wieiswie', label: 'Wie is wie', icon: 'users' },
@@ -150,6 +152,12 @@ function Shell({ session, onLogout, onRefresh }: { session: SessionInfo; onLogou
               Offertes &amp; licenties
             </button>
           )}
+          {canOrganisaties && (
+            <button className={`nav-item ${page === 'organisaties' ? 'active' : ''}`} onClick={() => setPage('organisaties')}>
+              <Icon name="users" />
+              Organisaties
+            </button>
+          )}
         </nav>
         <div className="sidebar-foot">
           <M365Foot />
@@ -175,6 +183,7 @@ function Shell({ session, onLogout, onRefresh }: { session: SessionInfo; onLogou
         {page === 'pc' && <ThisPc />}
         {page === 'administratie' && canAdministratie && <Administratie />}
         {page === 'offertes' && canOffertes && <Offertes />}
+        {page === 'organisaties' && canOrganisaties && <Organisaties />}
         {page === 'admin' && isSuper && <Admin session={session} onRefresh={onRefresh} />}
       </main>
       {changePw && <ChangePassword onClose={() => setChangePw(false)} />}
