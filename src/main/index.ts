@@ -33,6 +33,8 @@ import { naarPdf } from './documenten/pdf'
 import { GEEN_SLEUTEL, kiesWefactSleutel, WeFact } from './wefact/client'
 import { controleerPrijstabel } from '../shared/prijzen/jaar'
 import { findQrPayloads, parseMigration, toOtpauthUri } from './vault/qr'
+import * as organisaties from './organisaties/service'
+import { controleerKeuze } from '../shared/organisaties/periode'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 
@@ -112,6 +114,19 @@ function needOffertes(): VaultSession {
   const s = need()
   if (!s.canUseScript('offertes')) throw new Error('Je hebt geen toegang tot offertes en licenties.')
   return s
+}
+
+/** Organisaties en verbruik: eigen recht (super admin altijd). */
+function needOrganisaties(): VaultSession {
+  const s = need()
+  if (!s.canUseScript('organisaties')) throw new Error('Je hebt geen toegang tot Organisaties.')
+  return s
+}
+
+function orgIdVan(v: unknown): number {
+  const id = Number(v)
+  if (!Number.isInteger(id) || id <= 0) throw new Error('Ongeldige organisatie.')
+  return id
 }
 
 /** WeFact met de sleutel uit de kluis (een vermelding met "WeFact" in de titel, in een groep waar deze gebruiker bij kan). */
@@ -808,6 +823,11 @@ const handlers: Handlers = {
       const fout = await shell.openPath(p)
       if (fout) throw new Error(`Openen lukte niet: ${fout}`)
     }),
+
+  orgOverzicht: (periode) => wrap(() => organisaties.overzicht(needOrganisaties(), controleerKeuze(periode))),
+  orgDetail: (orgId, periode) => wrap(() => organisaties.detail(needOrganisaties(), orgIdVan(orgId), controleerKeuze(periode))),
+  orgAanpassen: (orgId, correctie, vorigeOp) =>
+    wrap(() => organisaties.aanpassen(needOrganisaties(), orgIdVan(orgId), correctie, typeof vorigeOp === 'string' ? vorigeOp : null)),
 
   getSettings: () => settingsView(),
   saveSettings: (s) =>

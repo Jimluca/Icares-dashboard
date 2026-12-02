@@ -224,7 +224,8 @@ export const SCRIPTS: ScriptDef[] = [
 /** Onderdelen van het dashboard met een eigen recht (naast de scripts). */
 export const MODULES: { id: string; title: string; summary: string }[] = [
   { id: 'administratie', title: 'Administratie (WeFact)', summary: 'Bank, inkoop, verkoop, kasboek en BVKostenBaten.' },
-  { id: 'offertes', title: 'Offertes & licenties', summary: 'Rekenhulp, offertes, licenties en conceptfacturen in WeFact.' }
+  { id: 'offertes', title: 'Offertes & licenties', summary: 'Rekenhulp, offertes, licenties en conceptfacturen in WeFact.' },
+  { id: 'organisaties', title: 'Organisaties', summary: 'Verbruik per organisatie en extra verbruik boven het afgenomen aantal cliënten.' }
 ]
 
 export const SCRIPT_CATEGORIES = [...new Set(SCRIPTS.map((s) => s.category))]

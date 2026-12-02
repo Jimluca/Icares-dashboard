@@ -7,6 +7,7 @@ import type { Colleague, ContactWay, DocItem, DocRef, DocSearchQuery, Library, M
 import type { Prijstabel } from './prijzen/types'
 import type { DocumentOpdracht, DocumentResultaat } from './prijzen/document'
 import type { Debiteur } from './wefact'
+import type { CorrectieInvoer, OrgCorrectie, OrgDetail, OrgOverzicht, PeriodeKeuze } from './organisaties/types'
 import type {
   Entry,
   EntryInput,
@@ -255,6 +256,12 @@ export interface Api {
   wefactDebiteur(id: number): Promise<Result<Debiteur>>
   documentMaken(opdracht: DocumentOpdracht): Promise<Result<DocumentResultaat>>
   documentOpenen(pad: string, hoe: 'bestand' | 'map'): Promise<Result>
+
+  // organisaties en verbruik
+  orgOverzicht(periode: PeriodeKeuze): Promise<Result<OrgOverzicht>>
+  orgDetail(orgId: number, periode: PeriodeKeuze): Promise<Result<OrgDetail>>
+  /** null = terug naar voorstel; `vorigeOp` = de `op` van de correctie zoals het scherm die kende. */
+  orgAanpassen(orgId: number, correctie: CorrectieInvoer | null, vorigeOp: string | null): Promise<Result<OrgCorrectie | null>>
 
   // pc
   checkRequirements(ids?: string[]): Promise<RequirementStatus[]>

@@ -19,6 +19,7 @@ const METHODS: (keyof Api)[] = [
   'docsLibraries', 'docsSearch', 'docsList', 'docsRecent', 'docsChanged', 'docsPinned', 'docsPin', 'docsUnpin', 'docsOpen', 'docsOpenFolder',
   'colleaguesList', 'colleaguePhoto', 'colleagueContact',
   'prijzenLaden', 'prijzenOpslaan', 'wefactSleutelGroep', 'wefactDebiteuren', 'wefactDebiteur', 'documentMaken', 'documentOpenen',
+  'orgOverzicht', 'orgDetail', 'orgAanpassen',
   'checkRequirements', 'installRequirement', 'getSettings', 'saveSettings', 'pickFolder'
 ]
 
