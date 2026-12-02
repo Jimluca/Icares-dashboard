@@ -52,14 +52,18 @@ Bovenaan het scherm kies je de periode:
   De **vorige periode** is het licentiejaar ervoor. Is er geen startdatum, dan gelden het huidige en het vorige kalenderjaar. Begint een licentie op
   29 februari, dan is de verjaardag in andere jaren 28 februari. Ligt de startdatum in de toekomst, dan rekent
   het dashboard terug met hele jaren, zodat het "huidige licentiejaar" toch vandaag bevat.
-- **Van … tot …** (beide datums inclusief), voor alle organisaties hetzelfde. De **vorige periode** is even lang
-  (in dagen) en ligt direct ervoor.
+- **Van … tot …** (beide datums inclusief), voor alle organisaties hetzelfde. De **vorige periode** ligt direct
+  ervoor en is even lang. Bij hele maanden is dat evenveel maanden: "heel 2025" wordt vergeleken met "heel 2024",
+  en een kwartaal met het kwartaal ervoor. Anders is het evenveel dagen.
+
+Elke periode staat in het scherm met een naam: "2026" als het precies een kalenderjaar is, anders de datums
+("1-3-2026 t/m 28-2-2027").
 
 ### Stijging en daling
 
-Per getal: het verschil met de vorige periode, in aantallen en in procenten (afgerond op hele procenten).
-Stijging staat met ▲ in groen, daling met ▼ in rood, gelijk met "=". Was het vorige aantal 0 en het huidige niet,
-dan staat er "nieuw".
+Per getal: het verschil met de vorige periode, in aantallen en in procenten (afgerond op hele procenten), altijd
+met waartegen vergeleken is ("▲ +50 (28%) t.o.v. 2025"). Stijging staat met ▲ in groen, daling met ▼ in rood,
+gelijk met "gelijk". Was het vorige aantal 0 en het huidige niet, dan staat er "nieuw".
 
 ### Product (voorstel en correctie)
 
@@ -71,6 +75,9 @@ Mogelijke producten: IP Standaard, IP Light, IP Onderwijs, IP MEE, IP Solo, IP V
 
 **Voorstel**, in deze volgorde:
 
+0. **Eigen organisaties van Icares en demo's**: de naam bevat "Icares" of "demo" (bijv. "Icares Marktscan"), of
+   het is organisatie-id 1 → **Intern/demo**, wat het licentietype ook is. Deze staan standaard niet in de lijst
+   (zie Schermen).
 1. **Licentietype uit het platform** (`organizations.license_type`, hoofdletters maken niet uit; bekende waarden
    uit 2019: `normal`, `ZZP`, `solo`):
    - bevat `solo` of `zzp` → IP Solo
@@ -84,7 +91,6 @@ Mogelijke producten: IP Standaard, IP Light, IP Onderwijs, IP MEE, IP Solo, IP V
    - `normal`, `standard`, `standaard` of leeg → ga naar stap 2
    - elke andere waarde → **Nog indelen**
 2. **Hints** (alleen bij `normal`, standaard of leeg):
-   - de naam bevat "demo", of het is organisatie-id 1 (Icares) → Intern/demo
    - de notities hebben een `<IPIPrice>` → IPI
    - de naam bevat het woord "MEE" (als los woord, hoofdletters maken niet uit) → IP MEE
    - de naam past bij een klantmap in `01 Klanten\Icares Professional\02 Onderwijsversie` → IP Onderwijs
@@ -167,28 +173,59 @@ echte database voegen we die types toe aan de lijst.
 - **Tabjes** met het aantal organisaties erbij:
   - **Onderwijs**: IP Onderwijs
   - **Professional**: Standaard, Light, MEE, Solo, Vijf, IPI en Skills Match
-  - **Overig**: Intern/demo en Nog indelen. Dit tabje staat er alleen als er zulke organisaties zijn.
+  - **Overig**: Nog indelen (en Intern/demo, als dat vinkje aan staat). Dit tabje staat er alleen als er zulke
+    organisaties zijn.
 - **Zoekbalk**: zoekt in de naam (hoofdletters maken niet uit) en op het exacte platform-id.
 - **Periode**: Licentiejaar, of Van … tot … met twee datumvelden.
 - Vinkje **Ook niet-actieve organisaties**. Standaard zie je alleen organisaties met status `active`. Heeft de
   database geen statuskolom, dan zie je alles.
+- Vinkje **Ook Icares en demo's**. Standaard staan Intern/demo-organisaties niet in de lijst; met het vinkje zie
+  je ze onder Overig, zodat je een verkeerde indeling kunt terugdraaien.
 - **Sortering**: A–Z op naam (Nederlandse sortering).
-- **Kolommen**: naam (met platform-id klein erachter), product (met "voorstel" of "aangepast"), cliënten deze
-  periode, cliënten vorige periode, stijging/daling, professionals, en het label **Extra € …** als er extra verbruik
-  is.
-- Met de knop **Vernieuwen** haal je de gegevens opnieuw op. De lijst wordt niet vanzelf ververst.
+- **Kolommen**:
+  - naam, met klein eronder het platform-id en (bij Licentiejaar) het licentiejaar;
+  - product (met "voorstel" of "aangepast");
+  - nieuwe cliënten dit licentiejaar (bij een eigen periode: met de naam van de periode in de kop);
+  - nieuwe cliënten vorig licentiejaar;
+  - verschil, met "t.o.v. …";
+  - **Mag gebruiken**: het afgenomen aantal cliënten;
+  - professionals;
+  - extra verbruik: "30 te veel → € 150,00", "nog 80 over", "afgenomen onbekend" of "n.v.t.".
+- **Altijd actueel**: de cijfers komen telkens rechtstreeks uit de database. Het scherm haalt ze opnieuw op bij
+  openen, bij terugkomen uit het detailscherm en vanzelf elke 5 minuten. Er staat "Bijgewerkt om …" bij, met de knop
+  **Vernieuwen**.
 
 ### Detail (klik op een organisatie)
 
-- **Kop**: naam, platform-id, product, licentietype uit het platform, de periode (van–tot) en de vorige periode, en
-  het afgenomen aantal cliënten (met "voorstel" of "aangepast"). Daarnaast de knoppen **Aanpassen** en **Terug naar
-  de lijst**.
-- **Vier tegels**: nieuwe cliënten (deze en vorige periode) en professionals (deze en vorige periode), elk met
-  stijging of daling.
-- **Extra verbruik**: bijvoorbeeld "330 nieuwe cliënten, 300 afgenomen → 30 te veel → 1 × € 250 = **€ 250**
-  (excl. btw)", met de bron van de prijs (prijstabel 2026, of de standaardprijs).
-- **Instrumenten**: tabel met de kolommen instrument, gestart (deze periode, vorige periode) en afgerond (deze
-  periode, vorige periode). Eerst de begeleidingsinstrumenten, daaronder Overig.
+- **Kop**: naam, platform-id, licentietype en status uit het platform. Daaronder:
+  - het product;
+  - **Mag gebruiken (afgenomen)**: "200 cliënten per licentiejaar", met de herkomst ("voorstel: 2 professionals ×
+    100" of "aangepast door …");
+  - **Licentiejaar** (of Periode), bijv. "2026 (1-1-2026 t/m 31-12-2026)";
+  - **Vergeleken met**: de vorige periode.
+
+  Daarnaast de knoppen **Aanpassen**, **Terug naar de lijst** en **Vernieuwen** (met "Bijgewerkt om …"; ook
+  hier vanzelf elke 5 minuten).
+- **Vier tegels**, elk met de periode in de titel:
+  - "Nieuwe cliënten in 2026" (met "▲ … t.o.v. 2025");
+  - "Nieuwe cliënten in 2025";
+  - "Professionals op 2-12-2026 (vandaag)" (met de vergelijking);
+  - "Professionals op 31-12-2025".
+- **Extra verbruik in 2026**, als stapsgewijze berekening:
+
+  | | |
+  |---|---|
+  | Nieuwe cliënten in 2026 | 230 |
+  | Mag gebruiken (afgenomen) — voorstel: 2 professionals × 100 | − 200 |
+  | Boven het afgenomen aantal | 30 cliënten te veel |
+  | Blokken van 100 extra cliënten (elke begonnen 100 telt) | 1 × € 150,00 |
+  | **Extra te factureren** | **€ 150,00** excl. btw |
+
+  Daaronder staat de uitleg van de prijs ("IP Onderwijs: € 150,00 per begonnen 100 cliënten …, prijstabel 2026").
+  Zit de organisatie niet boven het afgenomen aantal, dan staat er: "Geen extra verbruik: 180 van de 200 cliënten
+  gebruikt (nog 20 over)."
+- **Instrumenten**: tabel met de kolommen "Aantal keer gestart" en "Aantal keer afgerond", elk met een kolom per
+  periode (bijv. 2026 en 2025). Eerst de begeleidingsinstrumenten, daaronder Overig.
 - **Aanpassen** (venster): product (keuzelijst), afgenomen aantal (getal, leeg = voorstel, met de uitleg "Solo:
   12, 25 of 50"), het voorstel ter vergelijking, en wie het het laatst heeft aangepast en wanneer. Met de knoppen
   **Opslaan**, **Terug naar voorstel** en **Annuleren**.

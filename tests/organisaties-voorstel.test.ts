@@ -51,8 +51,14 @@ describe('klantmappen vergelijken', () => {
 })
 
 describe('voorstel product', () => {
-  it('licentietype gaat voor', () => {
+  it('licentietype gaat voor de andere hints', () => {
     expect(voorstelProduct(org({ licentietype: 'solo', naam: 'MEE Noord' }), MAPPEN)).toBe('ip-solo')
+  })
+
+  it('alles met "Icares" in de naam is intern, ook met een ander licentietype', () => {
+    expect(voorstelProduct(org({ licentietype: 'solo', naam: 'Icares Marktscan' }), MAPPEN)).toBe('intern')
+    expect(voorstelProduct(org({ licentietype: 'xyz', naam: 'ICARES test' }), MAPPEN)).toBe('intern')
+    expect(voorstelProduct(org({ licentietype: 'education', naam: 'Demo school' }), MAPPEN)).toBe('intern')
   })
 
   it('hints bij normal', () => {

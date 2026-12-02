@@ -66,11 +66,21 @@ export function licentiejaar(start: string | null, vandaag: string): Periodes {
   }
 }
 
-/** Zelf gekozen periode (`tot` inclusief). De vorige periode is even lang en ligt direct ervoor. */
+/**
+ * Zelf gekozen periode (`tot` inclusief). De vorige periode ligt direct ervoor en is even lang:
+ * bij hele maanden (bijv. een heel jaar of kwartaal) evenveel maanden, anders evenveel dagen.
+ */
 export function eigenPeriode(van: string, totInclusief: string): Periodes {
   if (!isDag(van) || !isDag(totInclusief)) throw new Error('Vul een geldige datum in bij "van" en "tot".')
   if (van > totInclusief) throw new Error('De datum "van" ligt na de datum "tot".')
   const tot = plusDagen(totInclusief, 1)
+  const a = ontleed(van)
+  const b = ontleed(tot)
+  if (a.d === 1 && b.d === 1) {
+    const maanden = (b.j - a.j) * 12 + (b.m - a.m)
+    const begin = new Date(Date.UTC(a.j, a.m - 1 - maanden, 1))
+    return { nu: { van, tot }, vorig: { van: naarDag(begin), tot: van } }
+  }
   const lengte = dagenTussen(van, tot)
   return { nu: { van, tot }, vorig: { van: plusDagen(van, -lengte), tot: van } }
 }

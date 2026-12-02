@@ -19,13 +19,16 @@ import { euroTekst } from '../../shared/prijzen/bereken'
 import { api, unwrap } from './api'
 import { Empty, Icon, Modal, useAction } from './ui'
 
+/** Zolang het scherm open staat, worden de cijfers zo vaak opnieuw opgehaald. */
+const VERVERS_MS = 5 * 60 * 1000
+
 const GROEPEN: { id: OrgGroep; label: string }[] = [
   { id: 'onderwijs', label: 'Onderwijs' },
   { id: 'professional', label: 'Professional' },
   { id: 'overig', label: 'Overig' }
 ]
 
-// ---------- kleine hulpjes (ook voor het detailscherm) ----------
+// ---------- periodes in woorden ----------
 
 /** 'YYYY-MM-DD' → '1-3-2026' */
 export function datum(dag: string): string {
@@ -33,21 +36,81 @@ export function datum(dag: string): string {
   return `${d}-${m}-${j}`
 }
 
-/** Periode met inclusieve einddatum, bijv. "1-3-2026 t/m 28-2-2027". */
+/** Periode met de laatste dag erbij, bijv. "1-3-2026 t/m 28-2-2027". */
 export function periodeTekst(p: Periode): string {
   return `${datum(p.van)} t/m ${datum(plusDagen(p.tot, -1))}`
 }
 
-export function Verschil({ t }: { t: Telling }) {
+/** Korte naam: "2026" als de periode precies een kalenderjaar is, anders "1-3-2026 t/m 28-2-2027". */
+export function periodeNaam(p: Periode): string {
+  const j = Number(p.van.slice(0, 4))
+  return p.van === `${j}-01-01` && p.tot === `${j + 1}-01-01` ? String(j) : periodeTekst(p)
+}
+
+/** "in 2026" of "van 1-3-2026 t/m 28-2-2027". */
+function inPeriode(p: Periode): string {
+  const n = periodeNaam(p)
+  return /^\d{4}$/.test(n) ? `in ${n}` : `van ${n}`
+}
+
+/** "2026 (1-1-2026 t/m 31-12-2026)" of alleen de datums. */
+function periodeVol(p: Periode): string {
+  const n = periodeNaam(p)
+  return /^\d{4}$/.test(n) ? `${n} (${periodeTekst(p)})` : n
+}
+
+/** De dag waarop de professionals geteld zijn: de laatste dag van de periode, of vandaag als die nog niet voorbij is. */
+function peildag(p: Periode): string {
+  const vandaag = vandaagLokaal()
+  const laatste = plusDagen(p.tot, -1)
+  return laatste >= vandaag ? `${datum(vandaag)} (vandaag)` : datum(laatste)
+}
+
+// ---------- kleine onderdelen ----------
+
+/** Stijging of daling, met waartegen vergeleken is. */
+export function Verschil({ t, tov }: { t: Telling; tov: string }) {
   const v = verandering(t)
-  if (v.soort === 'nieuw') return <span className="trend trend-op">nieuw</span>
-  if (v.soort === 'gelijk') return <span className="trend">=</span>
+  const tegen = <span className="muted small"> t.o.v. {tov}</span>
+  if (v.soort === 'nieuw')
+    return (
+      <span className="nowrap">
+        <span className="trend trend-op">nieuw</span>
+        {tegen}
+      </span>
+    )
+  if (v.soort === 'gelijk')
+    return (
+      <span className="nowrap">
+        <span className="trend">gelijk</span>
+        {tegen}
+      </span>
+    )
   const op = v.soort === 'stijging'
   return (
-    <span className={`trend ${op ? 'trend-op' : 'trend-af'}`} title={op ? 'Stijging' : 'Daling'}>
-      {op ? '▲' : '▼'} {op ? '+' : ''}
-      {v.verschil} ({v.procent}%)
+    <span className="nowrap">
+      <span className={`trend ${op ? 'trend-op' : 'trend-af'}`} title={op ? 'Stijging' : 'Daling'}>
+        {op ? '▲' : '▼'} {op ? '+' : ''}
+        {v.verschil} ({v.procent}%)
+      </span>
+      {tegen}
     </span>
+  )
+}
+
+/** Knop Vernieuwen met het tijdstip van de laatste keer ophalen. */
+function Ververs({ laden, bijgewerkt, onVervers }: { laden: boolean; bijgewerkt: Date | null; onVervers: () => void }) {
+  return (
+    <div className="row-wrap">
+      {bijgewerkt && (
+        <span className="muted small" title="Ververst vanzelf elke 5 minuten">
+          Bijgewerkt om {bijgewerkt.toLocaleTimeString('nl-NL', { hour: '2-digit', minute: '2-digit' })}
+        </span>
+      )}
+      <button className="btn" disabled={laden} onClick={onVervers}>
+        {laden ? 'Laden…' : 'Vernieuwen'}
+      </button>
+    </div>
   )
 }
 
@@ -55,10 +118,32 @@ export function productTekst(r: OrgRegel): string {
   return r.product ? PRODUCT_NAMEN[r.product] : 'Nog indelen'
 }
 
-function ExtraLabel({ r }: { r: OrgRegel }) {
-  if (r.extra.soort === 'bedrag' && r.extra.bedragCenten > 0) return <span className="tag tag-warn">Extra {euroTekst(r.extra.bedragCenten)}</span>
-  if (r.extra.soort === 'geen-prijs' && r.extra.teVeel > 0) return <span className="tag tag-warn">{r.extra.teVeel} te veel</span>
-  return null
+/** Waar het afgenomen aantal vandaan komt. */
+function afgenomenUitleg(r: OrgRegel): string {
+  if (r.afgenomenAangepast) return r.correctie ? `aangepast door ${r.correctie.door}` : 'aangepast'
+  switch (r.product) {
+    case 'ip-standaard':
+    case 'ip-onderwijs':
+    case 'ip-mee':
+      return `voorstel: ${r.professionalsVandaag} professionals × 100`
+    case 'ip-light':
+      return `voorstel: ${r.professionalsVandaag} professionals × 10`
+    case 'ip-vijf':
+      return 'voorstel: IP Vijf is 5 cliënten'
+    default:
+      return ''
+  }
+}
+
+/** Korte samenvatting van het extra verbruik voor in de lijst. */
+function ExtraKort({ r }: { r: OrgRegel }) {
+  const e = r.extra
+  if (e.soort === 'bedrag' && e.teVeel > 0) return <span className="tag tag-warn nowrap">{`${e.teVeel} te veel → ${euroTekst(e.bedragCenten)}`}</span>
+  if (e.soort === 'geen-prijs' && e.teVeel > 0) return <span className="tag tag-warn nowrap">{`${e.teVeel} te veel (geen prijs)`}</span>
+  if (e.soort === 'bedrag' || e.soort === 'geen-prijs')
+    return <span className="muted small nowrap">{e.afgenomen > e.clienten ? `nog ${e.afgenomen - e.clienten} over` : 'precies op'}</span>
+  if (e.soort === 'geen-afgenomen') return <span className="muted small">afgenomen onbekend</span>
+  return <span className="muted small">n.v.t.</span>
 }
 
 // ---------- scherm ----------
@@ -72,38 +157,53 @@ export function Organisaties() {
   const [groep, setGroep] = useState<OrgGroep>('onderwijs')
   const [zoek, setZoek] = useState('')
   const [ookInactief, setOokInactief] = useState(false)
+  const [ookIntern, setOokIntern] = useState(false)
   const [open, setOpen] = useState<number | null>(null)
+  const [bijgewerkt, setBijgewerkt] = useState<Date | null>(null)
 
   const laad = useCallback(async (k: PeriodeKeuze): Promise<void> => {
     setLaden(true)
     setFout('')
     const r = await api.orgOverzicht(k)
     setLaden(false)
-    if (r.ok) setData(r.value)
-    else setFout(r.error)
+    if (r.ok) {
+      setData(r.value)
+      setBijgewerkt(new Date())
+    } else setFout(r.error)
   }, [])
-  useEffect(() => void laad(keuze), [laad, keuze])
+  // Altijd actueel: bij openen, bij terugkomen uit het detailscherm en elke paar minuten opnieuw ophalen
+  useEffect(() => {
+    if (open !== null) return
+    void laad(keuze)
+    const t = setInterval(() => void laad(keuze), VERVERS_MS)
+    return () => clearInterval(t)
+  }, [laad, keuze, open])
 
-  const actief = useMemo(() => (data ? data.regels.filter((r) => ookInactief || !data.bron.heeftStatus || r.status === 'active') : []), [data, ookInactief])
+  const zichtbaar = useMemo(
+    () =>
+      data
+        ? data.regels.filter((r) => (ookInactief || !data.bron.heeftStatus || r.status === 'active') && (ookIntern || r.product !== 'intern'))
+        : [],
+    [data, ookInactief, ookIntern]
+  )
   const gevonden = useMemo(() => {
     const q = zoek.trim().toLowerCase()
-    return q ? actief.filter((r) => r.naam.toLowerCase().includes(q) || String(r.id) === q) : actief
-  }, [actief, zoek])
+    return q ? zichtbaar.filter((r) => r.naam.toLowerCase().includes(q) || String(r.id) === q) : zichtbaar
+  }, [zichtbaar, zoek])
   const aantal = (g: OrgGroep): number => gevonden.filter((r) => r.groep === g).length
-  const tabjes = GROEPEN.filter((g) => g.id !== 'overig' || actief.some((r) => r.groep === 'overig'))
+  const tabjes = GROEPEN.filter((g) => g.id !== 'overig' || zichtbaar.some((r) => r.groep === 'overig'))
   const lijst = gevonden.filter((r) => r.groep === groep)
+  const eigen = keuze.soort === 'eigen' ? lijst[0] : undefined
 
   if (open !== null) {
-    return <OrgDetailScherm orgId={open} keuze={keuze} onTerug={() => setOpen(null)} onGewijzigd={() => void laad(keuze)} />
+    return <OrgDetailScherm orgId={open} keuze={keuze} onTerug={() => setOpen(null)} />
   }
 
   return (
     <div className="page">
       <header className="pane-head">
         <h1>Organisaties</h1>
-        <button className="btn" disabled={laden} onClick={() => void laad(keuze)}>
-          {laden ? 'Laden…' : 'Vernieuwen'}
-        </button>
+        <Ververs laden={laden} bijgewerkt={bijgewerkt} onVervers={() => void laad(keuze)} />
       </header>
 
       <PeriodeKiezer keuze={keuze} onChange={setKeuze} />
@@ -125,6 +225,10 @@ export function Organisaties() {
             Ook niet-actieve organisaties
           </label>
         )}
+        <label className="check">
+          <input type="checkbox" checked={ookIntern} onChange={(e) => setOokIntern(e.target.checked)} />
+          Ook Icares en demo’s
+        </label>
       </div>
 
       <div className="tabs" role="tablist">
@@ -144,9 +248,12 @@ export function Organisaties() {
               <tr>
                 <th>Organisatie</th>
                 <th>Product</th>
-                <th className="right">Cliënten</th>
-                <th className="right">Vorige periode</th>
+                <th className="right">{eigen ? `Nieuwe cliënten ${periodeNaam(eigen.periode)}` : 'Nieuwe cliënten dit licentiejaar'}</th>
+                <th className="right">{eigen ? periodeNaam(eigen.vorige) : 'Vorig licentiejaar'}</th>
                 <th>Verschil</th>
+                <th className="right" title="Afgenomen aantal cliënten volgens de licentie">
+                  Mag gebruiken
+                </th>
                 <th className="right">Professionals</th>
                 <th>Extra verbruik</th>
               </tr>
@@ -160,21 +267,29 @@ export function Organisaties() {
                     </button>
                     <div className="muted small">
                       id {r.id}
-                      {keuze.soort === 'licentiejaar' && <> · {periodeTekst(r.periode)}</>}
+                      {keuze.soort === 'licentiejaar' && <> · licentiejaar {periodeNaam(r.periode)}</>}
                       {r.status && r.status !== 'active' && <> · {r.status}</>}
                     </div>
                   </td>
                   <td>
-                    {productTekst(r)} {r.productAangepast ? <span className="tag">aangepast</span> : <span className="muted small">voorstel</span>}
+                    {productTekst(r)}{' '}
+                    {r.productAangepast ? (
+                      <span className="tag">aangepast</span>
+                    ) : (
+                      <span className="muted small" title="Automatisch bepaald. Klopt het niet? Open de organisatie en kies Aanpassen.">
+                        voorstel
+                      </span>
+                    )}
                   </td>
                   <td className="right strong">{r.clienten.nu}</td>
                   <td className="right">{r.clienten.vorig}</td>
                   <td>
-                    <Verschil t={r.clienten} />
+                    <Verschil t={r.clienten} tov={periodeNaam(r.vorige)} />
                   </td>
+                  <td className="right">{r.afgenomen ?? '—'}</td>
                   <td className="right">{r.professionals.nu}</td>
                   <td>
-                    <ExtraLabel r={r} />
+                    <ExtraKort r={r} />
                   </td>
                 </tr>
               ))}
@@ -231,27 +346,38 @@ function PeriodeKiezer({ keuze, onChange }: { keuze: PeriodeKeuze; onChange: (k:
 
 // ---------- detail ----------
 
-function OrgDetailScherm({ orgId, keuze, onTerug, onGewijzigd }: { orgId: number; keuze: PeriodeKeuze; onTerug: () => void; onGewijzigd: () => void }) {
+function OrgDetailScherm({ orgId, keuze, onTerug }: { orgId: number; keuze: PeriodeKeuze; onTerug: () => void }) {
   const [d, setD] = useState<OrgDetail | null>(null)
   const [fout, setFout] = useState('')
+  const [laden, setLaden] = useState(false)
+  const [bijgewerkt, setBijgewerkt] = useState<Date | null>(null)
   const [aanpassen, setAanpassen] = useState(false)
 
   const laad = useCallback(async (): Promise<void> => {
+    setLaden(true)
     setFout('')
     const r = await api.orgDetail(orgId, keuze)
-    if (r.ok) setD(r.value)
-    else setFout(r.error)
+    setLaden(false)
+    if (r.ok) {
+      setD(r.value)
+      setBijgewerkt(new Date())
+    } else setFout(r.error)
   }, [orgId, keuze])
-  useEffect(() => void laad(), [laad])
+  useEffect(() => {
+    void laad()
+    const t = setInterval(() => void laad(), VERVERS_MS)
+    return () => clearInterval(t)
+  }, [laad])
 
   const r = d?.regel
   return (
     <div className="page">
-      <div className="docs-nav">
+      <div className="docs-nav row-between">
         <button className="btn btn-sm back-btn" onClick={onTerug}>
           <Icon name="back" />
           Terug naar de lijst
         </button>
+        <Ververs laden={laden} bijgewerkt={bijgewerkt} onVervers={() => void laad()} />
       </div>
       {fout && <div className="notice notice-danger">{fout}</div>}
       {!d && !fout && <p className="muted">Gegevens ophalen…</p>}
@@ -285,37 +411,37 @@ function OrgDetailScherm({ orgId, keuze, onTerug, onGewijzigd }: { orgId: number
               </span>
             </div>
             <div>
-              <span className="field-label">Afgenomen</span>
+              <span className="field-label">Mag gebruiken (afgenomen)</span>
               <span>
-                {r.afgenomen === null ? '—' : `${r.afgenomen} cliënten`}{' '}
-                {r.afgenomen !== null && (r.afgenomenAangepast ? <span className="tag">aangepast</span> : <span className="muted small">voorstel</span>)}
+                {r.afgenomen === null ? '—' : `${r.afgenomen} cliënten per licentiejaar`}{' '}
+                <span className="muted small">{afgenomenUitleg(r)}</span>
               </span>
             </div>
             <div>
               <span className="field-label">{d.eigenPeriode ? 'Periode' : 'Licentiejaar'}</span>
-              <span>{periodeTekst(r.periode)}</span>
+              <span>{periodeVol(r.periode)}</span>
             </div>
             <div>
-              <span className="field-label">Vorige periode</span>
-              <span>{periodeTekst(r.vorige)}</span>
+              <span className="field-label">Vergeleken met</span>
+              <span>{periodeVol(r.vorige)}</span>
             </div>
           </div>
 
           <div className="org-tegels">
-            <Tegel titel="Nieuwe cliënten" getal={r.clienten.nu} onder={<Verschil t={r.clienten} />} />
-            <Tegel titel="Nieuwe cliënten vorige periode" getal={r.clienten.vorig} />
-            <Tegel titel="Professionals" getal={r.professionals.nu} onder={<Verschil t={r.professionals} />} />
-            <Tegel titel="Professionals vorige periode" getal={r.professionals.vorig} />
+            <Tegel titel={`Nieuwe cliënten ${inPeriode(r.periode)}`} getal={r.clienten.nu} onder={<Verschil t={r.clienten} tov={periodeNaam(r.vorige)} />} />
+            <Tegel titel={`Nieuwe cliënten ${inPeriode(r.vorige)}`} getal={r.clienten.vorig} />
+            <Tegel titel={`Professionals op ${peildag(r.periode)}`} getal={r.professionals.nu} onder={<Verschil t={r.professionals} tov={peildag(r.vorige)} />} />
+            <Tegel titel={`Professionals op ${peildag(r.vorige)}`} getal={r.professionals.vorig} />
           </div>
 
           <ExtraBlok r={r} />
 
           <h2 className="section-title">Instrumenten</h2>
-          <Instrumenten lijst={d.instrumenten} />
+          <Instrumenten lijst={d.instrumenten} nu={r.periode} vorig={r.vorige} />
 
           <p className="muted small">
             Cliënten zijn nieuwe cliëntaccounts die in Icares Professional zijn aangemaakt. Accounts die helemaal uit de database zijn gewist,
-            tellen niet mee. Professionals is het aantal professionalaccounts op de laatste dag van de periode (of vandaag).
+            tellen niet mee. Professionals is het aantal professionalaccounts op de genoemde dag.
           </p>
           {aanpassen && (
             <Aanpassen
@@ -324,7 +450,6 @@ function OrgDetailScherm({ orgId, keuze, onTerug, onGewijzigd }: { orgId: number
               onOpgeslagen={() => {
                 setAanpassen(false)
                 void laad()
-                onGewijzigd()
               }}
             />
           )}
@@ -344,29 +469,67 @@ function Tegel({ titel, getal, onder }: { titel: string; getal: number; onder?: 
   )
 }
 
+/** Het extra verbruik als stapsgewijze berekening. */
 function ExtraBlok({ r }: { r: OrgRegel }) {
   const e = r.extra
+  const product = r.product ? PRODUCT_NAMEN[r.product] : ''
   const teVeel = (e.soort === 'bedrag' || e.soort === 'geen-prijs') && e.teVeel > 0
   return (
     <section className={`card stack org-extra ${teVeel ? 'te-veel' : ''}`} aria-label="Extra verbruik">
-      <h2>Extra verbruik</h2>
-      {e.soort === 'bedrag' && (
-        <>
-          <p className="offerte-uitleg">
-            {e.clienten} nieuwe cliënten, {e.afgenomen} afgenomen →{' '}
-            {e.teVeel > 0 ? `${e.teVeel} te veel → ${e.keer} × ${euroTekst(e.prijsCenten)} per 100 extra cliënten` : 'niet meer dan afgenomen'}
-          </p>
-          <span className="bedrag">
-            {euroTekst(e.bedragCenten)} <span className="muted small">excl. btw</span>
-          </span>
-          <span className="muted small">Prijs: {e.prijsUitleg}. Elke begonnen 100 cliënten boven het afgenomen aantal telt.</span>
-        </>
-      )}
-      {e.soort === 'geen-prijs' && (
-        <p className="offerte-uitleg">
-          {e.clienten} nieuwe cliënten, {e.afgenomen} afgenomen → {e.teVeel} te veel. Voor dit product staat geen prijs voor extra verbruik in de
-          prijstabel.
+      <h2>Extra verbruik {inPeriode(r.periode)}</h2>
+
+      {(e.soort === 'bedrag' || e.soort === 'geen-prijs') && !teVeel && (
+        <p className="ok-text">
+          Geen extra verbruik: {e.clienten} van de {e.afgenomen} cliënten gebruikt
+          {e.afgenomen > e.clienten ? ` (nog ${e.afgenomen - e.clienten} over).` : ' (precies het afgenomen aantal).'}
         </p>
+      )}
+
+      {(e.soort === 'bedrag' || e.soort === 'geen-prijs') && teVeel && (
+        <table className="org-som">
+          <tbody>
+            <tr>
+              <td>Nieuwe cliënten {inPeriode(r.periode)}</td>
+              <td className="right">{e.clienten}</td>
+            </tr>
+            <tr>
+              <td>
+                Mag gebruiken (afgenomen) <span className="muted small">{afgenomenUitleg(r)}</span>
+              </td>
+              <td className="right">− {e.afgenomen}</td>
+            </tr>
+            <tr className="tussen">
+              <td>Boven het afgenomen aantal</td>
+              <td className="right">{e.teVeel} cliënten te veel</td>
+            </tr>
+            {e.soort === 'bedrag' && (
+              <>
+                <tr>
+                  <td>Blokken van 100 extra cliënten (elke begonnen 100 telt)</td>
+                  <td className="right">
+                    {e.keer} × {euroTekst(e.prijsCenten)}
+                  </td>
+                </tr>
+                <tr className="totaal">
+                  <td>Extra te factureren</td>
+                  <td className="right">
+                    {euroTekst(e.bedragCenten)} <span className="muted small">excl. btw</span>
+                  </td>
+                </tr>
+              </>
+            )}
+          </tbody>
+        </table>
+      )}
+
+      {e.soort === 'bedrag' && (
+        <span className="muted small">
+          {product}: {euroTekst(e.prijsCenten)} per begonnen 100 cliënten boven het afgenomen aantal ({e.prijsUitleg}). 1 t/m 100 te veel = 1 blok, 101
+          t/m 200 te veel = 2 blokken, enzovoort.
+        </span>
+      )}
+      {e.soort === 'geen-prijs' && teVeel && (
+        <span className="muted small">Voor {product} staat geen prijs voor extra verbruik in de prijstabel. Reken dit zelf af.</span>
       )}
       {e.soort === 'geen-afgenomen' && <p className="offerte-uitleg">Vul bij “Aanpassen” het afgenomen aantal cliënten in (Solo: 12, 25 of 50).</p>}
       {e.soort === 'nvt' && (
@@ -378,8 +541,8 @@ function ExtraBlok({ r }: { r: OrgRegel }) {
   )
 }
 
-function Instrumenten({ lijst }: { lijst: InstrumentTelling[] }) {
-  if (lijst.length === 0) return <Empty>Geen afnames in deze en de vorige periode.</Empty>
+function Instrumenten({ lijst, nu, vorig }: { lijst: InstrumentTelling[]; nu: Periode; vorig: Periode }) {
+  if (lijst.length === 0) return <Empty>Geen afnames {inPeriode(nu)} en {inPeriode(vorig)}.</Empty>
   const groepen = [
     { titel: 'Begeleidingsinstrumenten', rijen: lijst.filter((i) => i.begeleiding) },
     { titel: 'Overig', rijen: lijst.filter((i) => !i.begeleiding) }
@@ -389,11 +552,19 @@ function Instrumenten({ lijst }: { lijst: InstrumentTelling[] }) {
       <table className="table org-instrumenten">
         <thead>
           <tr>
-            <th>Instrument</th>
-            <th className="right">Gestart</th>
-            <th className="right">Vorige periode</th>
-            <th className="right">Afgerond</th>
-            <th className="right">Vorige periode</th>
+            <th rowSpan={2}>Instrument</th>
+            <th colSpan={2} className="groep">
+              Aantal keer gestart
+            </th>
+            <th colSpan={2} className="groep">
+              Aantal keer afgerond
+            </th>
+          </tr>
+          <tr>
+            <th className="right">{periodeNaam(nu)}</th>
+            <th className="right">{periodeNaam(vorig)}</th>
+            <th className="right">{periodeNaam(nu)}</th>
+            <th className="right">{periodeNaam(vorig)}</th>
           </tr>
         </thead>
         <tbody>
@@ -465,7 +636,7 @@ function Aanpassen({ regel, onClose, onOpgeslagen }: { regel: OrgRegel; onClose:
           </select>
         </label>
         <label className="field">
-          <span>Afgenomen aantal cliënten</span>
+          <span>Mag gebruiken (afgenomen aantal cliënten)</span>
           <input
             inputMode="numeric"
             value={aantal}

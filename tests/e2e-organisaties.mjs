@@ -53,6 +53,7 @@ const fixture = {
     org(103, 'MEE Noord', 'normal'),
     org(147, 'Coach Solo', 'solo'),
     org(1, 'Icares', 'normal'),
+    org(400, 'Icares Marktscan', 'solo'),
     org(300, 'Oud BV', 'normal', null, 'inactive')
   ],
   clienten: [
@@ -121,17 +122,30 @@ try {
   await nav.getByRole('button', { name: 'Organisaties' }).click()
   await main.getByRole('heading', { name: 'Organisaties' }).waitFor()
   await main.locator('.org-naam').first().waitFor()
-  ok('tabjes met aantallen', (await tab('Onderwijs').innerText()).includes('(1)') && (await tab('Professional').innerText()).includes('(3)') && (await tab('Overig').innerText()).includes('(1)'),
-    `${await tab('Onderwijs').innerText()} / ${await tab('Professional').innerText()} / ${await tab('Overig').innerText()}`)
+  ok('tabjes met aantallen; Icares-organisaties verborgen (geen tabje Overig)',
+    (await tab('Onderwijs').innerText()).includes('(1)') && (await tab('Professional').innerText()).includes('(3)') && (await tab('Overig').count()) === 0,
+    `${await tab('Onderwijs').innerText()} / ${await tab('Professional').innerText()} / Overig: ${await tab('Overig').count()}`)
   ok('onderwijs: Albeda (via de klantmap)', JSON.stringify(await namen()) === '["Albeda"]', JSON.stringify(await namen()))
   const albedaRij = main.locator('tr', { has: page.getByRole('button', { name: 'Albeda' }) })
-  ok('Albeda: 230 cliënten, extra € 150,00', (await albedaRij.innerText()).includes('230') && (await albedaRij.innerText()).includes('Extra € 150,00'), (await albedaRij.innerText()).replace(/\s+/g, ' '))
+  const albeda = (await albedaRij.innerText()).replace(/\s+/g, ' ')
+  ok('Albeda: 230 cliënten, t.o.v. vorig jaar, 200 afgenomen, 30 te veel → € 150,00',
+    albeda.includes('230') && albeda.includes(`t.o.v. ${Y - 1}`) && albeda.includes(`licentiejaar ${Y}`) && albeda.includes(' 200 ') && albeda.includes('30 te veel → € 150,00'), albeda)
   await page.screenshot({ path: path.join(shots, 'organisaties-lijst.png') })
 
   await tab('Professional').click()
   ok('professional: A–Z', JSON.stringify(await namen()) === '["Coach Solo","MEE Noord","Zorg BV"]', JSON.stringify(await namen()))
   const zorg = await main.locator('tr', { has: page.getByRole('button', { name: 'Zorg BV' }) }).innerText()
-  ok('Zorg BV: IP Standaard, extra € 250,00', zorg.includes('IP Standaard') && zorg.includes('Extra € 250,00'), zorg.replace(/\s+/g, ' '))
+  ok('Zorg BV: IP Standaard, 50 te veel → € 250,00', zorg.includes('IP Standaard') && zorg.includes('50 te veel → € 250,00'), zorg.replace(/\s+/g, ' '))
+  ok('Coach Solo: afgenomen onbekend', (await main.locator('tr', { has: page.getByRole('button', { name: 'Coach Solo' }) }).innerText()).includes('afgenomen onbekend'))
+  const mee = (await main.locator('tr', { has: page.getByRole('button', { name: 'MEE Noord' }) }).innerText()).replace(/\s+/g, ' ')
+  ok('MEE Noord: mag 100 gebruiken, nog 80 over', mee.includes(' 100 ') && mee.includes('nog 80 over'), mee)
+  ok('kolom "Mag gebruiken" en tijdstip van bijwerken', (await main.locator('thead').innerText()).includes('Mag gebruiken') && /Bijgewerkt om \d{2}:\d{2}/.test(await main.innerText()))
+
+  await main.getByLabel('Ook Icares en demo’s').check()
+  await tab('Overig').click()
+  ok('met vinkje: Icares en Icares Marktscan onder Overig', JSON.stringify(await namen()) === '["Icares","Icares Marktscan"]', JSON.stringify(await namen()))
+  await main.getByLabel('Ook Icares en demo’s').uncheck()
+  await tab('Professional').click()
   ok('MEE Noord herkend als IP MEE', (await main.locator('tr', { has: page.getByRole('button', { name: 'MEE Noord' }) }).innerText()).includes('IP MEE'))
 
   await main.getByLabel('Zoek organisatie').fill('mee')
@@ -149,32 +163,40 @@ try {
   await main.getByRole('button', { name: 'Albeda' }).click()
   await main.getByRole('heading', { name: 'Albeda' }).waitFor()
   const tegels = await main.locator('.org-tegel').allInnerTexts()
-  ok('tegels: 230 nu, 180 vorig, 2 professionals', tegels[0].includes('230') && tegels[0].includes('+50') && tegels[1].includes('180') && tegels[2].includes('2'), tegels.join(' | ').replace(/\s+/g, ' '))
+  ok('tegels: periodes benoemd, 230 in dit jaar t.o.v. 180 in vorig jaar, 2 professionals',
+    tegels[0].includes(`Nieuwe cliënten in ${Y}`) && tegels[0].includes('230') && tegels[0].includes('+50') && tegels[0].includes(`t.o.v. ${Y - 1}`) &&
+      tegels[1].includes(`in ${Y - 1}`) && tegels[1].includes('180') && tegels[2].includes('Professionals op') && tegels[2].includes('2') && tegels[3].includes(`31-12-${Y - 1}`),
+    tegels.join(' | ').replace(/\s+/g, ' '))
+  ok('feiten: licentiejaar en vergeleken met', (await main.locator('.org-feiten').innerText()).includes(`${Y - 1} (1-1-${Y - 1} t/m 31-12-${Y - 1})`))
   const instr = (await main.locator('.org-instrumenten').innerText()).replace(/\s+/g, ' ')
   const iBeroep = instr.indexOf('Beroepentest')
   const iOverig = instr.indexOf('OVERIG') >= 0 ? instr.indexOf('OVERIG') : instr.indexOf('Overig')
   ok('instrumenten: begeleiding eerst, studiekeuzetest en onbekend type onder Overig', iBeroep > 0 && iOverig > iBeroep && instr.indexOf('Studiekeuzetest') > iOverig && instr.indexOf('enneagram_test · onbekend type') > iOverig, instr)
   ok('Beroepentest: 3 gestart dit jaar, 1 vorig jaar', /Beroepentest 3 1 3 1/.test(instr), instr)
+  ok('instrumenten: kolommen met jaartallen', instr.includes('Aantal keer gestart') && instr.includes(`${Y} ${Y - 1} ${Y} ${Y - 1}`), instr)
   const extra = (await extraBlok().innerText()).replace(/\s+/g, ' ')
-  ok('extra verbruik: 30 te veel → € 150,00', extra.includes('30 te veel') && extra.includes('€ 150,00'), extra)
+  ok('extra verbruik als berekening: 230 − 200 = 30 te veel → 1 × € 150,00 = € 150,00',
+    extra.includes(`Extra verbruik in ${Y}`) && extra.includes('230') && extra.includes('− 200') && extra.includes('30 cliënten te veel') && extra.includes('1 × € 150,00') &&
+      extra.includes('Extra te factureren € 150,00'),
+    extra)
   await page.screenshot({ path: path.join(shots, 'organisaties-detail.png') })
 
   // Aanpassen: afgenomen 300
   await main.getByRole('button', { name: 'Aanpassen' }).click()
   const venster = page.getByRole('dialog')
   ok('voorstel in het venster', (await venster.innerText()).includes('Voorstel: IP Onderwijs, 200 cliënten (2 professionals)'), (await venster.innerText()).replace(/\s+/g, ' '))
-  await venster.getByLabel('Afgenomen aantal cliënten').fill('300')
+  await venster.getByLabel('Mag gebruiken (afgenomen aantal cliënten)').fill('300')
   await page.screenshot({ path: path.join(shots, 'organisaties-aanpassen.png') })
   await venster.getByRole('button', { name: 'Opslaan' }).click()
-  await extraBlok().getByText('niet meer dan afgenomen').waitFor()
-  ok('na aanpassen: geen extra verbruik', (await extraBlok().innerText()).includes('€ 0,00'))
+  await extraBlok().getByText(/Geen extra verbruik/).waitFor()
+  ok('na aanpassen: geen extra verbruik, nog 70 over', (await extraBlok().innerText()).includes('nog 70 over'), (await extraBlok().innerText()).replace(/\s+/g, ' '))
   const c = leesCorrecties()['10']
   ok('correctie in het gedeelde bestand', c?.product === 'ip-onderwijs' && c?.afgenomen === 300 && c?.door === 'Met organisaties', JSON.stringify(c))
 
   // Terug naar voorstel
   await main.getByRole('button', { name: 'Aanpassen' }).click()
   await page.getByRole('dialog').getByRole('button', { name: 'Terug naar voorstel' }).click()
-  await extraBlok().getByText('30 te veel', { exact: false }).waitFor()
+  await extraBlok().getByText('30 cliënten te veel').waitFor()
   ok('terug naar voorstel: weer € 150,00', (await extraBlok().innerText()).includes('€ 150,00'))
   ok('correctie weg uit het bestand', leesCorrecties()['10'] === undefined)
 
@@ -187,7 +209,7 @@ try {
   await main.getByText(`1-1-${Y - 1} t/m 31-12-${Y - 1}`).waitFor()
   await main.locator('tr', { has: page.getByRole('button', { name: 'Albeda' }) }).getByText('nieuw').waitFor()
   const rij = (await main.locator('tr', { has: page.getByRole('button', { name: 'Albeda' }) }).innerText()).replace(/\s+/g, ' ')
-  ok('eigen periode: Albeda 180 cliënten, vorige periode 0 → nieuw', rij.includes('180') && rij.includes('nieuw'), rij)
+  ok(`eigen periode: Albeda 180 cliënten in ${Y - 1}, nieuw t.o.v. ${Y - 2}`, rij.includes('180') && rij.includes(`nieuw t.o.v. ${Y - 2}`), rij)
   await main.getByRole('button', { name: 'Albeda' }).click()
   await main.getByRole('heading', { name: 'Albeda' }).waitFor()
   ok('eigen periode: indicatie-waarschuwing', (await main.innerText()).includes('alleen een indicatie'))

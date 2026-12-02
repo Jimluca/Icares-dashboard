@@ -64,6 +64,16 @@ describe('eigen periode', () => {
     })
   })
 
+  it('hele maanden: evenveel maanden ervoor (ook over een schrikkeljaar)', () => {
+    expect(eigenPeriode('2025-01-01', '2025-12-31').vorig).toEqual({ van: '2024-01-01', tot: '2025-01-01' })
+    expect(eigenPeriode('2026-01-01', '2026-03-31').vorig).toEqual({ van: '2025-10-01', tot: '2026-01-01' })
+    expect(eigenPeriode('2026-03-01', '2027-02-28').vorig).toEqual({ van: '2025-03-01', tot: '2026-03-01' })
+  })
+
+  it('geen hele maanden: evenveel dagen ervoor', () => {
+    expect(eigenPeriode('2026-01-10', '2026-01-19').vorig).toEqual({ van: '2025-12-31', tot: '2026-01-10' })
+  })
+
   it('één dag', () => {
     expect(eigenPeriode('2026-05-05', '2026-05-05')).toEqual({
       nu: { van: '2026-05-05', tot: '2026-05-06' },

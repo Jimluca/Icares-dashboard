@@ -42,9 +42,10 @@ export function pastBijKlantmap(naam: string, mappen: string[]): boolean {
 
 /** Voorstel voor het product; null = Nog indelen. `onderwijsMappen` = mapnamen in "02 Onderwijsversie". */
 export function voorstelProduct(org: OrgRij, onderwijsMappen: string[]): OrgProduct | null {
+  // Eigen organisaties van Icares (bijv. "Icares Marktscan") en demo's tellen nooit mee, wat het licentietype ook is
+  if (org.id === 1 || /icares|demo/i.test(org.naam)) return 'intern'
   const opType = productUitLicentietype(org.licentietype)
   if (opType !== 'hints') return opType
-  if (org.id === 1 || /demo/i.test(org.naam)) return 'intern'
   if (org.ipiPrijs) return 'ipi'
   if (/(^|[^\p{L}\p{N}])mee($|[^\p{L}\p{N}])/iu.test(org.naam)) return 'ip-mee'
   if (pastBijKlantmap(org.naam, onderwijsMappen)) return 'ip-onderwijs'
