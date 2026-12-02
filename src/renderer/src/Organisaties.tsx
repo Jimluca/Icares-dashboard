@@ -31,18 +31,18 @@ const GROEPEN: { id: OrgGroep; label: string }[] = [
 // ---------- periodes in woorden ----------
 
 /** 'YYYY-MM-DD' → '1-3-2026' */
-export function datum(dag: string): string {
+function datum(dag: string): string {
   const [j, m, d] = dag.split('-').map(Number)
   return `${d}-${m}-${j}`
 }
 
 /** Periode met de laatste dag erbij, bijv. "1-3-2026 t/m 28-2-2027". */
-export function periodeTekst(p: Periode): string {
+function periodeTekst(p: Periode): string {
   return `${datum(p.van)} t/m ${datum(plusDagen(p.tot, -1))}`
 }
 
 /** Korte naam: "2026" als de periode precies een kalenderjaar is, anders "1-3-2026 t/m 28-2-2027". */
-export function periodeNaam(p: Periode): string {
+function periodeNaam(p: Periode): string {
   const j = Number(p.van.slice(0, 4))
   return p.van === `${j}-01-01` && p.tot === `${j + 1}-01-01` ? String(j) : periodeTekst(p)
 }
@@ -69,7 +69,7 @@ function peildag(p: Periode): string {
 // ---------- kleine onderdelen ----------
 
 /** Stijging of daling, met waartegen vergeleken is. */
-export function Verschil({ t, tov }: { t: Telling; tov: string }) {
+function Verschil({ t, tov }: { t: Telling; tov: string }) {
   const v = verandering(t)
   const tegen = <span className="muted small"> t.o.v. {tov}</span>
   if (v.soort === 'nieuw')
@@ -114,7 +114,7 @@ function Ververs({ laden, bijgewerkt, onVervers }: { laden: boolean; bijgewerkt:
   )
 }
 
-export function productTekst(r: OrgRegel): string {
+function productTekst(r: OrgRegel): string {
   return r.product ? PRODUCT_NAMEN[r.product] : 'Nog indelen'
 }
 
