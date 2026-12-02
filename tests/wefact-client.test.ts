@@ -6,6 +6,7 @@ describe('WeFact-sleutel in de kluis', () => {
     expect(kiesWefactSleutel([{ title: 'Wefact api-sleutel', password: ' k1 ' }])).toEqual({ sleutel: 'k1', titel: 'Wefact api-sleutel' })
     expect(kiesWefactSleutel([{ title: 'WeFact (inloggen)', password: 'web' }, { title: 'WeFact API', password: 'api' }])?.sleutel).toBe('api')
     expect(kiesWefactSleutel([{ title: 'WeFact', password: 'x' }])?.titel).toBe('WeFact')
+    expect(kiesWefactSleutel([{ title: 'wefact api', password: 'x', groupId: 'g-api' }])?.groepId).toBe('g-api')
   })
   it('geen WeFact-vermelding of zonder wachtwoord: geen sleutel', () => {
     expect(kiesWefactSleutel([{ title: 'Mollie API', password: 'x' }, { title: 'WeFact API', password: '' }])).toBeNull()

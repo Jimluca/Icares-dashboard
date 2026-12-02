@@ -285,6 +285,13 @@ const handlers: Handlers = {
   renameGroup: (id, name) => wrap(() => needSuper().renameGroup(id, name)),
   deleteGroup: (id) => wrap(() => needSuper().deleteGroup(id)),
   allGroups: () => wrap(() => needSuper().info().groups),
+  wefactSleutelGroep: () =>
+    wrap(() => {
+      const s = needSuper()
+      const k = kiesWefactSleutel(s.listEntries())
+      if (!k?.groepId) return null
+      return { groepId: k.groepId, groepNaam: s.info().groups.find((g) => g.id === k.groepId)?.name ?? '?', titel: k.titel }
+    }),
   listUsers: () => wrap(() => needSuper().listUsers()),
   createUser: (name, role, pw, groups, scripts) => wrap(() => needSuper().createUser(name, role, pw, groups, scripts)),
   setAccess: (userId, groups, scripts) => wrap(() => needSuper().setAccess(userId, groups, scripts)),

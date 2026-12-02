@@ -175,9 +175,15 @@ function UserEditor({ user, groups, scripts, onClose, onSaved }: { user: UserSum
   const [password, setPassword] = useState('')
   const [groupIds, setGroupIds] = useState<string[]>(user?.groupIds ?? [])
   const [scriptIds, setScriptIds] = useState<string[]>(user?.scriptIds ?? [])
+  // Waar staat de WeFact-sleutel? Nodig voor "Offertes & licenties" (klant zoeken, conceptfacturen).
+  const [wefact, setWefact] = useState<{ groepId: string; groepNaam: string; titel: string } | null | undefined>(undefined)
+  useEffect(() => {
+    void api.wefactSleutelGroep().then((r) => setWefact(r.ok ? r.value : null))
+  }, [])
   const act = useAction()
   const toggle = (list: string[], set: (v: string[]) => void, id: string): void => set(list.includes(id) ? list.filter((x) => x !== id) : [...list, id])
   const categories = [...new Set(scripts.map((s) => s.category))]
+  const mistWefact = scriptIds.includes('offertes') && wefact !== undefined && (!wefact || !groupIds.includes(wefact.groepId))
 
   const save = async (e: React.FormEvent): Promise<void> => {
     e.preventDefault()
@@ -228,6 +234,20 @@ function UserEditor({ user, groups, scripts, onClose, onSaved }: { user: UserSum
                   {m.title}
                 </label>
               ))}
+              {mistWefact && (
+                <div className="notice notice-warn small">
+                  {wefact ? (
+                    <>
+                      Voor klanten zoeken in WeFact heeft deze gebruiker ook de groep <strong>{wefact.groepNaam}</strong> nodig (daar staat “{wefact.titel}”).{' '}
+                      <button type="button" className="link-btn" onClick={() => setGroupIds([...groupIds, wefact.groepId])}>
+                        Groep {wefact.groepNaam} aanzetten
+                      </button>
+                    </>
+                  ) : (
+                    'Er staat nog geen WeFact-sleutel in de kluis. Voeg bij Wachtwoorden een vermelding “WeFact API” toe; anders kan niemand klanten zoeken in WeFact.'
+                  )}
+                </div>
+              )}
               <legend className="sub-legend">Scripts</legend>
               {categories.map((c) => (
                 <div key={c} className="access-cat">

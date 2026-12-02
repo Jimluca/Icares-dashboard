@@ -18,14 +18,14 @@ export function plat(waarde: unknown, voorvoegsel = ''): Record<string, string> 
 }
 
 /** De WeFact-API-sleutel in de kluis: een vermelding met "WeFact" in de titel (hoofdletters maken niet uit), bij voorkeur met "API" erin. */
-export function kiesWefactSleutel(vermeldingen: { title: string; password?: string }[]): { sleutel: string; titel: string } | null {
+export function kiesWefactSleutel(vermeldingen: { title: string; password?: string; groupId?: string }[]): { sleutel: string; titel: string; groepId?: string } | null {
   const kandidaten = vermeldingen.filter((v) => /we\s*fact/i.test(v.title) && v.password?.trim())
   const beste = kandidaten.find((v) => /\bapi\b|api-?sleutel|api-?key/i.test(v.title)) ?? kandidaten[0]
-  return beste ? { sleutel: beste.password!.trim(), titel: beste.title } : null
+  return beste ? { sleutel: beste.password!.trim(), titel: beste.title, groepId: beste.groupId } : null
 }
 
 export const GEEN_SLEUTEL =
-  'In de kluis staat geen WeFact-API-sleutel die jij kunt gebruiken. Voeg bij Wachtwoorden een vermelding toe met "WeFact API" als titel (bijvoorbeeld in de groep API-sleutels) en zet de API-sleutel uit WeFact (Instellingen > API) in het wachtwoordveld.'
+  'Je hebt geen toegang tot de WeFact-sleutel in de kluis. Vraag de super admin om toegang tot de wachtwoordgroep waar "WeFact API" in staat. (Staat de sleutel nog nergens? Voeg dan bij Wachtwoorden een vermelding "WeFact API" toe met de API-sleutel uit WeFact > Instellingen > API in het wachtwoordveld.)'
 
 type Rij = Record<string, unknown>
 const s = (v: unknown): string => (v === null || v === undefined ? '' : String(v)).trim()

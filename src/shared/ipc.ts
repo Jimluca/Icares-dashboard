@@ -249,6 +249,8 @@ export interface Api {
   prijzenLaden(): Promise<Result<PrijzenView>>
   prijzenOpslaan(tabel: Prijstabel, versie: string): Promise<Result<PrijzenView>>
   // offertes en licenties: klant en documenten
+  /** Super admin: in welke wachtwoordgroep staat de WeFact-sleutel (voor de waarschuwing bij rechten). */
+  wefactSleutelGroep(): Promise<Result<{ groepId: string; groepNaam: string; titel: string } | null>>
   wefactDebiteuren(tekst: string): Promise<Result<Debiteur[]>>
   wefactDebiteur(id: number): Promise<Result<Debiteur>>
   documentMaken(opdracht: DocumentOpdracht): Promise<Result<DocumentResultaat>>
