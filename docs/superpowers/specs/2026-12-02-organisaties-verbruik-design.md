@@ -75,9 +75,11 @@ Mogelijke producten: IP Standaard, IP Light, IP Onderwijs, IP MEE, IP Solo, IP V
 
 **Voorstel**, in deze volgorde:
 
-0. **Eigen organisaties van Icares en demo's**: de naam bevat "Icares" of "demo" (bijv. "Icares Marktscan"), of
-   het is organisatie-id 1 → **Intern/demo**, wat het licentietype ook is. Deze staan standaard niet in de lijst
-   (zie Schermen).
+0. **Eigen organisaties van Icares, demo's, tests en opschoonbakken**: de naam bevat "Icares", "demo",
+   "geblokkeerd" of "opgeschoond", of het losse woord "test" (bijv. "Icares Marktscan", "Rudie … Test",
+   "1GEBLOKKEERDE EN OPGESCHOONDE CLIENTEN en Profs"), of het is organisatie-id 1 → **Intern/demo**, wat het
+   licentietype ook is. Deze staan standaard niet in de lijst (zie Schermen). Een andere organisatie verberg je
+   door bij Aanpassen het product Intern/demo te kiezen.
 1. **Licentietype uit het platform** (`organizations.license_type`, hoofdletters maken niet uit; bekende waarden
    uit 2019: `normal`, `ZZP`, `solo`):
    - bevat `solo` of `zzp` → IP Solo

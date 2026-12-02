@@ -61,6 +61,13 @@ describe('voorstel product', () => {
     expect(voorstelProduct(org({ licentietype: 'education', naam: 'Demo school' }), MAPPEN)).toBe('intern')
   })
 
+  it('test- en opschoonorganisaties zijn intern', () => {
+    expect(voorstelProduct(org({ id: 7, naam: '😳 Rudie 𝑊ℎ𝑜𝑜𝑜𝑜𝑜ℎ Test 😳' }), MAPPEN)).toBe('intern')
+    expect(voorstelProduct(org({ id: 604, naam: '1GEBLOKKEERDE EN OPGESCHOONDE CLIENTEN en Profs' }), MAPPEN)).toBe('intern')
+    expect(voorstelProduct(org({ naam: 'Testorganisatie' }), MAPPEN)).toBe('ip-standaard') // "test" alleen als los woord
+    expect(voorstelProduct(org({ naam: 'Contest Coaching' }), MAPPEN)).toBe('ip-standaard')
+  })
+
   it('hints bij normal', () => {
     expect(voorstelProduct(org({ id: 1, naam: 'Icares' }), MAPPEN)).toBe('intern')
     expect(voorstelProduct(org({ naam: 'Demo Icares Professional Dethon' }), MAPPEN)).toBe('intern')

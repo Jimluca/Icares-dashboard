@@ -41,9 +41,16 @@ export function pastBijKlantmap(naam: string, mappen: string[]): boolean {
 }
 
 /** Voorstel voor het product; null = Nog indelen. `onderwijsMappen` = mapnamen in "02 Onderwijsversie". */
+/**
+ * Eigen organisaties van Icares (bijv. "Icares Marktscan"), demo's, tests en opschoonbakken
+ * (bijv. "GEBLOKKEERDE EN OPGESCHOONDE CLIENTEN") tellen nooit mee, wat het licentietype ook is.
+ */
+export function isIntern(org: Pick<OrgRij, 'id' | 'naam'>): boolean {
+  return org.id === 1 || /icares|demo|geblokkeerd|opgeschoond/i.test(org.naam) || /(^|[^\p{L}\p{N}])test($|[^\p{L}\p{N}])/iu.test(org.naam)
+}
+
 export function voorstelProduct(org: OrgRij, onderwijsMappen: string[]): OrgProduct | null {
-  // Eigen organisaties van Icares (bijv. "Icares Marktscan") en demo's tellen nooit mee, wat het licentietype ook is
-  if (org.id === 1 || /icares|demo/i.test(org.naam)) return 'intern'
+  if (isIntern(org)) return 'intern'
   const opType = productUitLicentietype(org.licentietype)
   if (opType !== 'hints') return opType
   if (org.ipiPrijs) return 'ipi'
