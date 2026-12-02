@@ -133,8 +133,11 @@ export interface OrgRegel {
   vorige: Periode
   clienten: Telling
   professionals: Telling
+  /** Aantal professionalaccounts vandaag; basis voor het voorstel van het afgenomen aantal. */
+  professionalsVandaag: number
   afgenomen: number | null
   afgenomenAangepast: boolean
+  /** Voorstel: product volgens licentietype/hints; afgenomen volgens het product dat nu geldt. */
   voorstel: { product: OrgProduct | null; afgenomen: number | null }
   correctie: OrgCorrectie | null
   extra: ExtraVerbruik
