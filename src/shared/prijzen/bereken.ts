@@ -4,6 +4,7 @@ import { IP_MODULES, productInfo } from './catalogus'
 import type {
   BasisInhoud,
   Btw,
+  BtwSoort,
   Keuze,
   PakketPrijzen,
   Prijs,
@@ -59,8 +60,19 @@ export function questKorting(leerlingen: number): number {
   return Math.floor((leerlingen - 1) / 100) * 10
 }
 
-function regel(omschrijving: string, n: number, prijs: Prijs, btw: Btw): Regel {
-  return { omschrijving, aantal: n, stukCenten: prijs.centen, bedragCenten: n * prijs.centen, wefact: prijs.wefact, btw }
+function regel(omschrijving: string, n: number, prijs: Prijs, soort: BtwSoort): Regel {
+  return { omschrijving, aantal: n, stukCenten: prijs.centen, bedragCenten: n * prijs.centen, wefact: prijs.wefact, btw: soort === '21' ? 21 : 0, btwSoort: soort }
+}
+
+/** De BTW-soort die bij de standaard van een product hoort. */
+export const standaardSoort = (std: Btw): BtwSoort => (std === 21 ? '21' : 'vrijgesteld')
+
+/** Teksten en WeFact-BTW-codes per BTW-soort. */
+export const BTW_SOORTEN: Record<BtwSoort, { keuze: string; kort: string; tekst: string; wefact: string }> = {
+  '21': { keuze: '21% BTW', kort: '21% BTW', tekst: '21% BTW', wefact: 'V21' },
+  vrijgesteld: { keuze: 'Vrijgesteld van BTW (CRKBO)', kort: 'vrijgesteld', tekst: 'Vrijgesteld van BTW i.v.m. CRKBO-registratie', wefact: 'VNO' },
+  eu: { keuze: '0% – verkoop binnen de EU (BTW verlegd)', kort: 'BTW verlegd (EU)', tekst: 'BTW verlegd (0%, verkoop binnen de EU)', wefact: 'VEU' },
+  'buiten-eu': { keuze: '0% – verkoop buiten de EU', kort: '0% buiten EU', tekst: '0% BTW (verkoop buiten de EU)', wefact: 'VNONEU' }
 }
 
 function prijzenVoor(k: Keuze, t: Prijstabel): ProductPrijzen {
@@ -103,7 +115,7 @@ function extraBijBasis(inhoud: BasisInhoud, instrumenten: string[], modules: str
   return { instr: instr.length, mod }
 }
 
-function pakketRegels(k: Keuze, b: PakketBron, btw: Btw, meldingen: string[]): Regel[] {
+function pakketRegels(k: Keuze, b: PakketBron, btw: BtwSoort, meldingen: string[]): Regel[] {
   const pakket = k.pakket ?? 'basis'
   const instrumenten = [...new Set(k.instrumenten ?? [])]
   const modules = [...new Set(k.modules ?? [])].filter((m) => (IP_MODULES as readonly string[]).includes(m))
@@ -134,19 +146,20 @@ function pakketRegels(k: Keuze, b: PakketBron, btw: Btw, meldingen: string[]): R
   return regels
 }
 
-function extraAccountRegels(k: Keuze, p: PakketPrijzen, btw: Btw): Regel[] {
+function extraAccountRegels(k: Keuze, p: PakketPrijzen, btw: BtwSoort): Regel[] {
   const r: Regel[] = []
   const prof = aantal(k.extraProfessionals)
-  if (prof) r.push(regel(p.extra100 ? 'Extra professional account (10 cliënten)' : 'Extra professional account (100 cliënten)', prof, p.extraProfessional, btw))
+  if (prof) r.push(regel(k.product === 'ip-light' ? 'Extra professional account (10 cliënten)' : 'Extra professional account (100 cliënten)', prof, p.extraProfessional, btw))
   const x100 = aantal(k.extra100)
-  if (x100 && p.extra100) r.push(regel('Extra testinzet voor 100 cliënten', x100, p.extra100, btw))
+  // Extra verbruik: per overschrijding van 100 cliënten; zonder eigen prijs geldt de prijs van een extra professional
+  if (x100) r.push(regel('Extra verbruik: overschrijding per 100 cliënten', x100, p.extra100 ?? p.extraProfessional, btw))
   const sets = aantal(k.beroepensets)
   if (sets && p.beroepenset) r.push(regel('Extra beroepenset (andere taal of land)', sets, p.beroepenset, btw))
   return r
 }
 
 function ipPakket(k: Keuze, p: PakketPrijzen, naam: string, meldingen: string[]): Regel[] {
-  const btw = k.btw ?? p.btw
+  const btw: BtwSoort = k.btw ?? standaardSoort(p.btw)
   return [...pakketRegels(k, { naam, ...p }, btw, meldingen), ...extraAccountRegels(k, p, btw)]
 }
 
@@ -163,7 +176,7 @@ function onderwijsVariant(k: Keuze, pp: ProductPrijzen): PakketPrijzen {
 function regelsVoor(k: Keuze, t: Prijstabel, meldingen: string[]): Regel[] {
   const pp = prijzenVoor(k, t)
   const naam = productInfo(k.product).naam
-  const btw = (std: Btw): Btw => k.btw ?? std
+  const btw = (std: Btw): BtwSoort => k.btw ?? standaardSoort(std)
 
   switch (pp.soort) {
     case 'pakket':
@@ -206,7 +219,7 @@ function regelsVoor(k: Keuze, t: Prijstabel, meldingen: string[]): Regel[] {
           ? [regel(`${naam}: startbedrag (tot en met ${pp.startTot} leerlingen, ${n} leerlingen)`, 1, pp.start, btw(pp.btw))]
           : [regel(`${naam}: per leerling`, n, pp.perLeerling, btw(pp.btw))]
       if (k.metIpo) {
-        const ipoKeuze: Keuze = { ...k.metIpo, jaar: k.jaar, product: 'ip-onderwijs', btw: k.metIpo.btw }
+        const ipoKeuze: Keuze = { ...k.metIpo, jaar: k.jaar, product: 'ip-onderwijs', btw: k.btw ?? k.metIpo.btw }
         const ipo = ipPakket(ipoKeuze, onderwijsVariant(ipoKeuze, prijzenVoor(ipoKeuze, t)), productInfo('ip-onderwijs').naam, meldingen)
         regels.push(...ipo)
         const pct = questKorting(n)
@@ -218,7 +231,8 @@ function regelsVoor(k: Keuze, t: Prijstabel, meldingen: string[]): Regel[] {
             aantal: 1,
             stukCenten: -korting,
             bedragCenten: -korting,
-            btw: pakketRegel.btw
+            btw: pakketRegel.btw,
+            btwSoort: pakketRegel.btwSoort
           })
         }
       }

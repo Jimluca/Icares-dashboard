@@ -96,7 +96,8 @@ export const INGEBOUWDE_PRIJZEN: Prijstabel = {
           instrument: p(165, 'IP-XI'),
           module: p(300, 'IP-XM'),
           skillsMatch: p(450, 'IP-XS'),
-          extraProfessional: p(250, 'IP-XP')
+          extraProfessional: p(250, 'IP-XP'),
+          extra100: p(250, 'IP-NC-100')
         }),
         'ip-light': pakket(21, VRIJ3, {
           basis: p(2150, 'IPL-BP'),
@@ -106,7 +107,7 @@ export const INGEBOUWDE_PRIJZEN: Prijstabel = {
           module: p(300, 'IP-XM'),
           skillsMatch: p(450, 'IP-XS'),
           extraProfessional: p(30, 'IPL-XP'),
-          extra100: p(250, 'IP-XC')
+          extra100: p(250, 'IP-NC-100')
         }),
         'ip-solo': {
           soort: 'solo',
@@ -130,6 +131,7 @@ export const INGEBOUWDE_PRIJZEN: Prijstabel = {
               module: p(300, 'IP-XM'),
               skillsMatch: p(450, 'IP-XS'),
               extraProfessional: p(150, 'IPO-XP'),
+              extra100: p(150, 'IPO-XC'),
               beroepenset: p(300, 'IP-XBT')
             }),
             nieuw: pakket(0, IPO_BASIS, {
@@ -139,6 +141,7 @@ export const INGEBOUWDE_PRIJZEN: Prijstabel = {
               module: p(300, 'IP-XM'),
               skillsMatch: p(450, 'IP-XS'),
               extraProfessional: p(150, 'IPO-XP'),
+              extra100: p(150, 'IPO-XC'),
               beroepenset: p(300, 'IP-XBT')
             })
           }
@@ -150,7 +153,8 @@ export const INGEBOUWDE_PRIJZEN: Prijstabel = {
           instrument: p(165, 'IP-XI'),
           module: p(300, 'IP-XM'),
           skillsMatch: p(450, 'IP-XS'),
-          extraProfessional: p(150, 'XPM')
+          extraProfessional: p(150, 'XPM'),
+          extra100: p(150)
         }),
         quest: { soort: 'quest', btw: 0, start: p(400), startTot: 50, perLeerling: p(8) },
         'skills-match': {
@@ -177,7 +181,8 @@ export const INGEBOUWDE_PRIJZEN: Prijstabel = {
           instrument: p(170),
           module: p(300, 'IP-XM'),
           skillsMatch: p(250),
-          extraProfessional: p(250, 'IP-XP')
+          extraProfessional: p(250, 'IP-XP'),
+          extra100: p(250, 'IP-NC-100')
         }),
         'ip-light': pakket(21, VRIJ3, {
           basis: p(2200, 'IPL-BP27'),
@@ -187,7 +192,7 @@ export const INGEBOUWDE_PRIJZEN: Prijstabel = {
           module: p(300, 'IP-XM'),
           skillsMatch: p(250),
           extraProfessional: p(30, 'IPL-XP'),
-          extra100: p(250, 'IP-XC')
+          extra100: p(250, 'IP-NC-100')
         }),
         'ip-solo': {
           soort: 'solo',
@@ -211,6 +216,7 @@ export const INGEBOUWDE_PRIJZEN: Prijstabel = {
               module: p(300, 'IP-XM'),
               skillsMatch: p(250),
               extraProfessional: p(150, 'IPO-XP'),
+              extra100: p(150, 'IPO-XC'),
               beroepenset: p(300, 'IP-XBT')
             })
           }
@@ -222,7 +228,8 @@ export const INGEBOUWDE_PRIJZEN: Prijstabel = {
           instrument: p(170),
           module: p(300, 'IP-XM'),
           skillsMatch: p(250),
-          extraProfessional: p(150, 'XPM')
+          extraProfessional: p(150, 'XPM'),
+          extra100: p(150)
         }),
         training: { soort: 'training', btw: 21, incompany: p(575), perKm: p(0.75), perPersoon: p(200) }
       }

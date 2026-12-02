@@ -13,7 +13,7 @@ function standaardIngang(k: Keuze): string {
   return k.jaar > new Date().getFullYear() ? `${k.jaar}-01-01` : iso(new Date())
 }
 
-const LEGE_KLANT: Klantgegevens = { naam: '', aan: '', adres: '', postcode: '', plaats: '', telefoon: '', email: '' }
+const LEGE_KLANT: Klantgegevens = { naam: '', aan: '', aan2: '', adres: '', postcode: '', plaats: '', telefoon: '', email: '' }
 
 /** Klant kiezen (uit WeFact of zelf invullen) en een offerte of licentie maken. */
 export function KlantEnDocument({ keuze, uitkomst }: { keuze: Keuze; uitkomst: Uitkomst }) {
@@ -40,13 +40,13 @@ export function KlantEnDocument({ keuze, uitkomst }: { keuze: Keuze; uitkomst: U
   }
   const kies = async (d: Debiteur): Promise<void> => {
     const x = (await act(() => unwrap(api.wefactDebiteur(d.id)))) ?? d
-    setKlant({ naam: x.naam, aan: x.contactpersoon, adres: x.adres, postcode: x.postcode, plaats: x.plaats, telefoon: x.telefoon, email: x.email, debiteurCode: x.code })
+    setKlant({ naam: x.naam, aan: x.contactpersoon, aan2: klant.aan2, adres: x.adres, postcode: x.postcode, plaats: x.plaats, telefoon: x.telefoon, email: x.email, debiteurCode: x.code })
     setHits(null)
   }
   const veld = (k: Exclude<keyof Klantgegevens, 'debiteurCode'>, label: string) => (
     <label className="field">
       <span>{label}</span>
-      <input value={klant[k]} onChange={(e) => setKlant({ ...klant, [k]: e.target.value })} />
+      <input value={klant[k] ?? ''} onChange={(e) => setKlant({ ...klant, [k]: e.target.value })} />
     </label>
   )
 
@@ -105,6 +105,7 @@ export function KlantEnDocument({ keuze, uitkomst }: { keuze: Keuze; uitkomst: U
       <div className="grid-form">
         {veld('naam', 'Organisatie')}
         {veld('aan', 'Ter attentie van')}
+        {veld('aan2', 'Tweede t.a.v. (optioneel)')}
         {veld('adres', 'Adres')}
         <div className="grid-form">
           {veld('postcode', 'Postcode')}

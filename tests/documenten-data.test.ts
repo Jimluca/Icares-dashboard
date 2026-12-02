@@ -59,6 +59,19 @@ describe('documentgegevens', () => {
     expect(data({ jaar: 2027, product: 'training', training: 'locatie', km: 40 })).toMatchObject({ P_PerKm: '0,75', B_Km: '30' })
   })
 
+  it('een tweede t.a.v.-persoon komt bij "Aan"', () => {
+    const k: Keuze = { jaar: 2026, product: 'ip-standaard', pakket: 'basis' }
+    const d = documentData(k, bereken(k, T), T, { ...klant, aan2: ' Piet de Vries ' }, datums, 'x')
+    expect(d).toMatchObject({ Aan: 'Jan Jansen en Piet de Vries', Aan1: 'Jan Jansen', Aan2: 'Piet de Vries' })
+    expect(data(k)).toMatchObject({ Aan: 'Jan Jansen', Aan2: '' })
+  })
+
+  it('BTW-tekst en -label volgen de gekozen BTW-soort', () => {
+    expect(data({ jaar: 2026, product: 'ip-standaard', pakket: 'basis', btw: 'eu' })).toMatchObject({ BTW_tekst: 'BTW verlegd (0%, verkoop binnen de EU)', BTW_label: 'BTW verlegd', BTW_bedrag: '0,00' })
+    expect(data({ jaar: 2026, product: 'ip-standaard', pakket: 'basis', btw: 'buiten-eu' })).toMatchObject({ BTW_tekst: '0% BTW (verkoop buiten de EU)', vrijgesteld: false })
+    expect(data({ jaar: 2026, product: 'ip-standaard', pakket: 'basis' })).toMatchObject({ BTW_tekst: '21% BTW', BTW_label: 'BTW 21%' })
+  })
+
   it('weigert als er niet gerekend kan worden', () => {
     expect(() => data({ jaar: 2027, product: 'quest', leerlingen: 10 })).toThrow(/2027/)
   })

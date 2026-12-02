@@ -101,8 +101,18 @@ describe('IP Onderwijs en MEE', () => {
     const u = bereken({ jaar: 2027, product: 'ip-onderwijs', variant: 'bestaand', pakket: 'basis' }, T)
     expect(u.subtotaal).toBe(euro(560))
     expect(u.btwBedrag).toBe(0)
-    const m = bereken({ jaar: 2027, product: 'ip-onderwijs', variant: 'bestaand', pakket: 'basis', btw: 21 }, T)
+    const m = bereken({ jaar: 2027, product: 'ip-onderwijs', variant: 'bestaand', pakket: 'basis', btw: '21' }, T)
     expect(m.btwBedrag).toBe(euro(560 * 0.21))
+    expect(u.regels[0].btwSoort).toBe('vrijgesteld')
+  })
+
+  it('extra verbruik per overschrijding van 100 cliënten: zelfde prijs als een extra professional (Light: 250)', () => {
+    expect(totaalExcl({ jaar: 2026, product: 'ip-onderwijs', variant: 'bestaand', pakket: 'compleet', extra100: 2 })).toBe(euro(2150 + 2 * 150))
+    expect(totaalExcl({ jaar: 2027, product: 'ip-mee', pakket: 'compleet', extra100: 1 })).toBe(euro(2000 + 150))
+    expect(totaalExcl({ jaar: 2027, product: 'ip-standaard', pakket: 'compleet', extra100: 3 })).toBe(euro(3450 + 3 * 250))
+    expect(totaalExcl({ jaar: 2027, product: 'ip-light', pakket: 'compleet', extraProfessionals: 1, extra100: 1 })).toBe(euro(3450 + 30 + 250))
+    const u = bereken({ jaar: 2026, product: 'ip-standaard', pakket: 'basis', extra100: 1 }, T)
+    expect(u.regels.at(-1)).toMatchObject({ omschrijving: 'Extra verbruik: overschrijding per 100 cliënten', wefact: 'IP-NC-100' })
   })
 
   it('Onderwijs Basis: CUBE8 en CAPAZ-Studie zitten erin, de rest kost extra', () => {
@@ -177,6 +187,23 @@ describe('Training', () => {
   it('op locatie met kilometers, of bij Icares per persoon', () => {
     expect(totaalExcl({ jaar: 2027, product: 'training', training: 'locatie', km: 40 })).toBe(euro(575 + 30))
     expect(totaalExcl({ jaar: 2026, product: 'training', training: 'icares', personen: 3 })).toBe(euro(3 * 195))
+  })
+})
+
+describe('BTW', () => {
+  it('binnen en buiten de EU: 0% BTW, met eigen soort per regel', () => {
+    const eu = bereken({ jaar: 2027, product: 'ip-standaard', pakket: 'basis', btw: 'eu' }, T)
+    expect(eu.btwBedrag).toBe(0)
+    expect(eu.totaal).toBe(euro(2200))
+    expect(eu.regels.every((r) => r.btw === 0 && r.btwSoort === 'eu')).toBe(true)
+    const buiten = bereken({ jaar: 2026, product: 'training', training: 'icares', personen: 2, btw: 'buiten-eu' }, T)
+    expect(buiten.btwBedrag).toBe(0)
+    expect(buiten.regels[0].btwSoort).toBe('buiten-eu')
+  })
+
+  it('Quest met IPO: de gekozen BTW geldt ook voor de IPO-regels', () => {
+    const u = bereken({ jaar: 2026, product: 'quest', leerlingen: 150, btw: 'buiten-eu', metIpo: { jaar: 2026, product: 'ip-onderwijs', pakket: 'basis' } }, T)
+    expect(u.regels.every((r) => r.btwSoort === 'buiten-eu')).toBe(true)
   })
 })
 

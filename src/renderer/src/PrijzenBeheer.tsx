@@ -148,7 +148,7 @@ const LABELS: Record<string, string> = {
   module: 'Extra module',
   skillsMatch: 'Skills Match',
   extraProfessional: 'Extra professional account',
-  extra100: 'Extra testinzet 100 cliënten',
+  extra100: 'Extra verbruik (per overschrijding van 100 cliënten)',
   beroepenset: 'Extra beroepenset',
   enkel: 'Enkel (Beroepentest)',
   start: 'Startbedrag',

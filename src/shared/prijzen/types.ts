@@ -13,8 +13,11 @@ export type ProductId =
   | 'study'
   | 'training'
 
-/** 21 = 21% BTW, 0 = vrijgesteld (CRKBO) */
+/** Standaard-BTW van een product in de prijstabel: 21 = 21% BTW, 0 = vrijgesteld (CRKBO) */
 export type Btw = 21 | 0
+
+/** BTW op een offerte of factuur: 21%, vrijgesteld (CRKBO), verlegd (verkoop binnen de EU) of 0% (verkoop buiten de EU). */
+export type BtwSoort = '21' | 'vrijgesteld' | 'eu' | 'buiten-eu'
 
 /** Eén bedrag, met de WeFact-productcode als die bekend is. */
 export interface Prijs {
@@ -158,7 +161,7 @@ export interface Keuze {
   jaar: number
   product: ProductId
   /** Overschrijft de standaard-BTW van het product. */
-  btw?: Btw
+  btw?: BtwSoort
   pakket?: Pakket
   /** IP Onderwijs */
   variant?: 'bestaand' | 'nieuw'
@@ -171,6 +174,7 @@ export interface Keuze {
   modules?: string[]
   skillsMatch?: boolean
   extraProfessionals?: number
+  /** Extra verbruik: aantal overschrijdingen van 100 cliënten */
   extra100?: number
   beroepensets?: number
   /** IPI */
@@ -197,7 +201,9 @@ export interface Regel {
   stukCenten: number
   bedragCenten: number
   wefact?: string
+  /** Tarief: 21 of 0 */
   btw: Btw
+  btwSoort: BtwSoort
 }
 
 export interface Uitkomst {

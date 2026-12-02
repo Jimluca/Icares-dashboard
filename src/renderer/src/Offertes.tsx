@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { PrijzenView } from '../../shared/ipc'
-import { bereken, euroTekst } from '../../shared/prijzen/bereken'
+import { BTW_SOORTEN, bereken, euroTekst } from '../../shared/prijzen/bereken'
 import { INSTRUMENTEN, IP_MODULES, PRODUCTEN } from '../../shared/prijzen/catalogus'
-import type { Btw, Keuze, PakketPrijzen, ProductId, ProductPrijzen, Prijstabel, Uitkomst } from '../../shared/prijzen/types'
+import type { Btw, BtwSoort, Keuze, PakketPrijzen, ProductId, ProductPrijzen, Prijstabel, Uitkomst } from '../../shared/prijzen/types'
 import { api } from './api'
 import { KlantEnDocument } from './KlantEnDocument'
 import { Icon } from './ui'
@@ -157,10 +157,13 @@ function KeuzeVelden({ keuze: k, onChange, tabel }: { keuze: Keuze; onChange: (k
 
       <label className="field">
         <span>BTW</span>
-        <select value={k.btw === undefined ? '' : String(k.btw)} onChange={(e) => set({ btw: e.target.value === '' ? undefined : (Number(e.target.value) as Btw) })}>
+        <select value={k.btw ?? ''} onChange={(e) => set({ btw: e.target.value === '' ? undefined : (e.target.value as BtwSoort) })}>
           <option value="">Standaard voor dit product{std === undefined ? '' : std === 0 ? ' (vrijgesteld, CRKBO)' : ' (21%)'}</option>
-          <option value="21">21% BTW</option>
-          <option value="0">Vrijgesteld van BTW (CRKBO)</option>
+          {(Object.keys(BTW_SOORTEN) as BtwSoort[]).map((s) => (
+            <option key={s} value={s}>
+              {BTW_SOORTEN[s].keuze}
+            </option>
+          ))}
         </select>
       </label>
     </>
@@ -353,8 +356,12 @@ function PakketVelden({ keuze: k, set, tabel }: { keuze: Keuze; set: (p: Partial
       )}
       {!solo && (
         <div className="grid-form">
-          <Aantal label={k.product === 'ip-light' ? 'Extra professionals (10 cliënten per stuk)' : 'Extra professionals (of 100 cliënten extra)'} value={k.extraProfessionals} onChange={(n) => set({ extraProfessionals: n })} />
-          {k.product === 'ip-light' && <Aantal label="Extra testinzet voor 100 cliënten" value={k.extra100} onChange={(n) => set({ extra100: n })} />}
+          <Aantal label={k.product === 'ip-light' ? 'Extra professionals (10 cliënten per stuk)' : 'Extra professionals (100 cliënten per stuk)'} value={k.extraProfessionals} onChange={(n) => set({ extraProfessionals: n })} />
+          <Aantal
+            label={`Extra verbruik: overschrijdingen van 100 cliënten${pp ? ` (${euroTekst((pp.extra100 ?? pp.extraProfessional).centen)} per keer)` : ''}`}
+            value={k.extra100}
+            onChange={(n) => set({ extra100: n })}
+          />
           {k.product === 'ip-onderwijs' && <Aantal label="Extra beroepensets (andere taal/land)" value={k.beroepensets} onChange={(n) => set({ beroepensets: n })} />}
         </div>
       )}
@@ -406,7 +413,10 @@ function Overzicht({ uitkomst: u }: { uitkomst: Uitkomst }) {
             <tr key={i}>
               <td>
                 {r.omschrijving}
-                <div className="muted small">{r.wefact ? `WeFact: ${r.wefact}` : 'geen WeFact-code'}{r.btw === 0 ? ' · vrijgesteld' : ''}</div>
+                <div className="muted small">
+                  {r.wefact ? `WeFact: ${r.wefact}` : 'geen WeFact-code'}
+                  {r.btwSoort !== '21' ? ` · ${BTW_SOORTEN[r.btwSoort].kort}` : ''}
+                </div>
               </td>
               <td className="right">{r.aantal}</td>
               <td className="right nowrap">{euroTekst(r.stukCenten)}</td>
@@ -421,8 +431,8 @@ function Overzicht({ uitkomst: u }: { uitkomst: Uitkomst }) {
           <span>{euroTekst(u.subtotaal)}</span>
         </div>
         <div>
-          <span>{u.btwBedrag ? '21% BTW' : 'BTW'}</span>
-          <span>{u.btwBedrag ? euroTekst(u.btwBedrag) : u.regels.some((r) => r.btw === 21) ? euroTekst(0) : 'vrijgesteld'}</span>
+          <span>{[...new Set(u.regels.map((r) => BTW_SOORTEN[r.btwSoort].tekst))].join(' / ') || 'BTW'}</span>
+          <span>{euroTekst(u.btwBedrag)}</span>
         </div>
         <div className="strong">
           <span>Totaal</span>

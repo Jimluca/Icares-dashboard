@@ -1,6 +1,6 @@
 // Gegevens voor de Word-sjablonen (offertes en licenties) en welk sjabloon bij welk product hoort.
 // De veldnamen staan ook in "Dashboard-sjablonen\LEESMIJ - velden.docx".
-import { euroTekst } from './bereken'
+import { BTW_SOORTEN, euroTekst } from './bereken'
 import { productInfo } from './catalogus'
 import type { Keuze, Prijs, Prijstabel, ProductPrijzen, SoloStaffel, Uitkomst } from './types'
 
@@ -11,6 +11,8 @@ export interface Klantgegevens {
   naam: string
   /** Contactpersoon (t.a.v.) */
   aan: string
+  /** Optioneel: tweede contactpersoon (t.a.v.) */
+  aan2?: string
   adres: string
   postcode: string
   plaats: string
@@ -44,6 +46,8 @@ export interface DocumentResultaat {
   /** Bijv. als de PDF niet gemaakt kon worden; het Word-bestand staat er dan wel. */
   waarschuwing?: string
   klantmapNieuw: boolean
+  /** Aantal tekstvakken waarin de letter kleiner is gemaakt zodat lange tekst past. */
+  passend?: number
 }
 
 export const SJABLOON_MAP = 'Dashboard-sjablonen'
@@ -189,11 +193,15 @@ export function documentData(k: Keuze, u: Uitkomst, t: Prijstabel, klant: Klantg
   const geldig = d.geldigTot ?? new Date(d.datum.getFullYear(), d.datum.getMonth() + 1, d.datum.getDate())
   const extraProf = u.regels.find((r) => r.omschrijving.startsWith('Extra professional'))
   const km = u.regels.find((r) => r.omschrijving.startsWith('Reiskosten'))
-  const vrijgesteld = u.regels.length > 0 && u.regels.every((r) => r.btw === 0)
+  const soorten = [...new Set(u.regels.map((r) => r.btwSoort))]
+  const vrijgesteld = soorten.length === 1 && soorten[0] === 'vrijgesteld'
   return {
     // klant
     Klant: klant.naam,
-    Aan: klant.aan || klant.naam,
+    // Twee t.a.v.-personen komen samen op de plek van "Aan" en "Ter attentie van"
+    Aan: [klant.aan.trim(), klant.aan2?.trim()].filter(Boolean).join(' en ') || klant.naam,
+    Aan1: klant.aan.trim() || klant.naam,
+    Aan2: klant.aan2?.trim() ?? '',
     Adres: klant.adres,
     Postcode: klant.postcode,
     Plaats: klant.plaats,
@@ -225,7 +233,9 @@ export function documentData(k: Keuze, u: Uitkomst, t: Prijstabel, klant: Klantg
     Totaal: bedrag(u.subtotaal),
     BTW_bedrag: bedrag(u.btwBedrag),
     Totaal_incl: bedrag(u.totaal),
-    BTW_tekst: vrijgesteld ? 'Vrijgesteld van BTW i.v.m. CRKBO-registratie' : '21% BTW',
+    BTW_tekst: soorten.map((b) => BTW_SOORTEN[b].tekst).join(' / ') || '21% BTW',
+    // Kort, voor de vaste BTW-regel in de offerteformats (O7a, O8)
+    BTW_label: soorten.map((b) => (b === '21' ? 'BTW 21%' : b === 'vrijgesteld' ? 'BTW vrijgesteld' : b === 'eu' ? 'BTW verlegd' : 'BTW 0% (buiten EU)')).join(' / ') || 'BTW 21%',
     vrijgesteld,
     Medewerker: medewerker
   }
