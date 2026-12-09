@@ -17,7 +17,8 @@
     "dist": "electron-vite build && electron-builder --win portable nsis",
     "e2e:documenten": "electron-vite build && node tests/e2e-documenten.mjs",
     "e2e:offertes": "electron-vite build && node tests/e2e-offertes.mjs",
-    "e2e:highrise": "electron-vite build && node tests/e2e-highrise.mjs"
+    "e2e:highrise": "electron-vite build && node tests/e2e-highrise.mjs",
+    "e2e:highrise-live": "electron-vite build && node tests/e2e-highrise-live.mjs"
   },
   "devDependencies": {
     "@types/js-yaml": "^4.0.9",

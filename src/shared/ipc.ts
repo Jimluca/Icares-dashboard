@@ -278,6 +278,10 @@ export interface Api {
   mailboxAdd(address: string): Promise<Result<HrMailbox[]>>
   mailboxRemove(address: string): Promise<Result<HrMailbox[]>>
   onHighriseProgress(cb: (p: HrProgress) => void): () => void
+  /** Nu bijwerken via de Highrise-API (gebeurt ook vanzelf elke paar minuten); geeft de nieuwe status */
+  highriseSyncNow(): Promise<Result<HrStatus>>
+  /** Er kwam iets binnen via de Highrise-API (of het bijwerken begon/stopte) */
+  onHighriseUpdated(cb: (changed: boolean) => void): () => void
 
   // pc
   checkRequirements(ids?: string[]): Promise<RequirementStatus[]>

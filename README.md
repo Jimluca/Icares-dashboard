@@ -85,6 +85,19 @@ Het menu **Highrise** werkt zoals Highrise zelf: links een menu met **Laatste ac
 - **Zoeken** op naam, organisatie, e-mail, plaats of tag; met het vinkje ook in notities, taken en e-mailonderwerpen. Zonder accenten ("sanchez" vindt "Sánchez").
 - De export is Ruby-YAML met eigenaardigheden (inspringgetallen vanaf de linkerkant, meerdere adressen in één CSV-cel); `src/main/highrise/parse.ts` vangt die op.
 
+### Live bijwerken via de Highrise-API
+
+De export is de basis; wat daarna in Highrise verandert, haalt het dashboard op via de [Highrise-API](https://github.com/basecamp/highrise-api) (`src/main/highrise/live.ts`). Zo is Highrise in het dashboard bij, ook als iemand iets direct in Highrise toevoegt.
+
+- **Elke 5 minuten**, zolang iemand met het recht Highrise ingelogd is (en meteen na het inloggen), vraagt het dashboard wat er sinds de vorige keer veranderd is: personen en organisaties, deals, notities, e-mails, reacties en wat er verwijderd is. Highrise kan zelf geen seintje geven, dus het dashboard vraagt. *Over deze gegevens* toont wanneer het laatst gelukt is, met **Nu bijwerken**; het menu toont "Bijgewerkt 10:32".
+- **Sleutel**: een vermelding **Highrise API** bij *Wachtwoorden* met in het wachtwoordveld de API-token uit Highrise (rechtsboven je naam → *My Info* → *Integrations*), in een groep waar de collega's met Highrise bij kunnen. Het adres van het account (standaard `https://icares.highrisehq.com`) mag in het URL-veld; alleen https op `highrisehq.com` wordt gebruikt.
+- **Alleen lezen**: het dashboard schrijft niets in Highrise. Het ziet wat de Highrise-gebruiker van die token ziet. Notities en taken uit het dashboard blijven in de SharePoint-map (zie hierboven).
+- **Opslag**: wat binnenkomt staat naast de export als `live.bin`, versleuteld met dezelfde sleutel. Een nieuwe export begint weer vanaf die export (twee dagen marge, dubbele vallen weg).
+- **Vergrendeld** (na 10 minuten niets doen of met de knop): dan wordt er niet bijgewerkt; na het inloggen haalt het dashboard in wat er intussen veranderd is.
+- Highrise staat 10 vragen per 10 seconden toe voor notities; het dashboard houdt daar rekening mee en wacht bij `503` zo lang als Highrise vraagt. Een inhaalslag na een oude export kan daardoor een paar minuten duren (op de achtergrond).
+- Nog niet: taken uit Highrise zelf. De taken in het dashboard zijn de eigen taken (SharePoint-map).
+- De API-documentatie staat (lokaal, niet in git) in `docs/highrise-api`: `git clone https://github.com/basecamp/highrise-api docs/highrise-api`.
+
 ### Mailbox
 
 Onder **Highrise → Mailbox** koppelt iedereen zijn eigen mailbox(en), bijvoorbeeld `jim@icares.nl` en `support@icares.nl`. Outlook op het web opent **in** het dashboard (een `<webview>`, geen apart venster), elke mailbox in een eigen tabblad met een eigen, blijvende login. Inloggen gebeurt op de inlogpagina van Microsoft: het dashboard ziet en bewaart geen wachtwoorden. *Ontkoppelen* logt die mailbox op deze pc uit.
@@ -136,6 +149,12 @@ npm run e2e:highrise
 ```
 
 `npm run e2e:highrise` zet een kleine nagemaakte Highrise-export (`tests/helpers/highrise-export.ts`) in een tijdelijke zoekmap (`ICARES_HIGHRISE_SEARCH`, in plaats van de SharePoint-map), laat het dashboard hem zelf vinden en klaarzetten, en klikt het menu, Recent bekeken, zoeken, organisaties, personen, notities en taken (ook van een "collega"), de mailbox (koppelen met een nep-adres, de beveiliging van de webview, ontkoppelen), opnieuw inloggen, een nieuwe export, een map die even weg is en een verplaatste export door. Met `ICARES_SETTINGS` gezet (alle e2e-tests) wordt de echte SharePoint-map nooit gelezen.
+
+```powershell
+npm run e2e:highrise-live
+```
+
+`npm run e2e:highrise-live` doet hetzelfde met een nagebootste Highrise-API op deze pc (`tests/fake-highrise.mjs`, via `ICARES_HIGHRISE_URL`, elke 4 seconden in plaats van 5 minuten) en controleert het live bijwerken: nieuwe persoon en notities, iets dat verandert terwijl een pagina open staat, verwijderen, *Nu bijwerken*, een geweigerde sleutel, vergrendelen en opnieuw opstarten. De echte Highrise wordt niet gebruikt.
 
 `npm run e2e:documenten` start het echte programma met een tijdelijke testkluis en een nagebootste Microsoft Graph (`tests/fake-graph.mjs`) en klikt Documenten, Wie is wie en de koppeling door. Het raakt de echte kluis, instellingen en SharePoint niet; schermafbeeldingen komen in `test-output/`.
 

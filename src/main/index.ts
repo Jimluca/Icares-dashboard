@@ -8,7 +8,7 @@ import { channel, type Api, type CopyField, type EditableEntry, type SettingsVie
 import { SCRIPTS } from '../shared/scripts'
 import type { Entry, EntryInput, EntrySummary, Result } from '../shared/types'
 import type { DocRef } from '../shared/m365'
-import type { HrMailbox } from '../shared/highrise'
+import { HR_LIVE_MINUTES, type HrMailbox } from '../shared/highrise'
 import { vaultPath } from './paths'
 import { findScript, insideRoot, runScript, scriptFolder, scriptPath, toView } from './scripts/runner'
 import { checkRequirement, installRequirement, LABELS, PC_REQUIREMENTS } from './scripts/requirements'
@@ -35,6 +35,7 @@ import { GEEN_SLEUTEL, kiesWefactSleutel, WeFact } from './wefact/client'
 import { controleerPrijstabel } from '../shared/prijzen/jaar'
 import { findQrPayloads, parseMigration, toOtpauthUri } from './vault/qr'
 import * as highrise from './highrise/service'
+import { GEEN_HIGHRISE_SLEUTEL, kiesHighriseSleutel } from './highrise/api'
 import { addMailbox, forgetMailboxSession, guardMailboxWebviews, listMailboxes, mailboxPartition, mailboxUrl, removeMailbox } from './mailbox'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
@@ -63,9 +64,42 @@ function lock(): void {
   db.tunnel.close()
   cancelLinkCheck()
   people.resetPlatformSession()
+  stopHighriseLive()
   highrise.forget()
   if (lockTimer) clearTimeout(lockTimer)
   win?.webContents.send('icares:locked')
+}
+
+// ---------- Highrise bijwerken via de API ----------
+// Zolang iemand met het recht Highrise ingelogd is, vraagt het dashboard elke paar minuten aan Highrise wat er
+// veranderd is (met de API-sleutel uit diens kluis). Vergrendeld: niet (de gegevens zijn dan dicht).
+let hrTimer: NodeJS.Timeout | null = null
+let hrFirst: NodeJS.Timeout | null = null
+const HR_POLL_MS = Number(process.env.ICARES_HIGHRISE_POLL_MS) || HR_LIVE_MINUTES * 60_000
+const hrLiveHooks: highrise.LiveHooks = { onUpdated: (changed) => win?.webContents.send('icares:highriseUpdated', changed) }
+
+/** Eén ronde voor wie er nu ingelogd is; zonder sleutel in de kluis gebeurt er niets. */
+function highriseLive(s: VaultSession): Promise<void> {
+  if (session !== s || !s.canUseScript('highrise')) return Promise.resolve()
+  const cfg = kiesHighriseSleutel(s.listEntries())
+  return cfg ? highrise.liveSync(cfg, hrLiveHooks) : Promise.resolve()
+}
+
+function startHighriseLive(s: VaultSession): void {
+  stopHighriseLive()
+  if (!s.canUseScript('highrise')) return
+  const tick = (): void =>
+    void highriseLive(s).catch(() => {
+      // staat in de status van Highrise
+    })
+  hrTimer = setInterval(tick, HR_POLL_MS)
+  hrFirst = setTimeout(tick, 3000) // meteen na het inloggen bijwerken
+}
+
+function stopHighriseLive(): void {
+  if (hrTimer) clearInterval(hrTimer)
+  if (hrFirst) clearTimeout(hrFirst)
+  hrTimer = hrFirst = null
 }
 
 function need(): VaultSession {
@@ -119,7 +153,14 @@ const mailboxView = (list: string[]): HrMailbox[] => list.map((address) => ({ ad
 /** Voortgang naar het scherm en een regel in het logboek als de export klaarstaat. */
 function highriseHooks(who: string): highrise.PrepareHooks {
   return {
-    onProgress: (p) => win?.webContents.send('icares:highriseProgress', p),
+    onProgress: (p) => {
+      win?.webContents.send('icares:highriseProgress', p)
+      // Export net klaargezet: meteen bijwerken vanaf die export
+      if (p.stage === 'Klaar' && session)
+        void highriseLive(session).catch(() => {
+          // staat in de status van Highrise
+        })
+    },
     onImported: (files, index) =>
       audit(
         who,
@@ -228,6 +269,7 @@ const handlers: Handlers = {
         highrise.prepare(highriseHooks(s.info().name)).catch(() => {
           // niet erg: het menu probeert het opnieuw
         })
+      startHighriseLive(s)
       return session.info()
     }),
   logout: () => lock(),
@@ -847,7 +889,18 @@ const handlers: Handlers = {
     wrap(async () => {
       const s = needHighrise()
       const st = await highrise.check(highriseHooks(s.info().name), !!rescan)
-      return { ...st, user: s.info().name }
+      const configured = !!kiesHighriseSleutel(s.listEntries())
+      return { ...st, user: s.info().name, ...(st.live ? { live: { ...st.live, configured } } : {}) }
+    }),
+  highriseSyncNow: () =>
+    wrap(async () => {
+      const s = needHighrise()
+      const cfg = kiesHighriseSleutel(s.listEntries())
+      if (!cfg) throw new Error(GEEN_HIGHRISE_SLEUTEL)
+      await highrise.liveSync(cfg, hrLiveHooks)
+      const st = highrise.status()
+      if (st.live?.error) throw new Error(st.live.error)
+      return { ...st, user: s.info().name, ...(st.live ? { live: { ...st.live, configured: true } } : {}) }
     }),
   highriseSearch: (q) =>
     wrap(() => {

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
+  HR_LIVE_MINUTES,
   HR_STAFF,
   staffName,
   type HrActivity,
@@ -10,6 +11,7 @@ import {
   type HrField,
   type HrKind,
   type HrListItem,
+  type HrLive,
   type HrProgress,
   type HrQuery,
   type HrSearchResult,
@@ -67,6 +69,8 @@ export function Highrise() {
   const [error, setError] = useState('')
   const [progress, setProgress] = useState<HrProgress | null>(null)
   const [searching, setSearching] = useState(false)
+  // Telt op als er via de Highrise-API iets binnenkwam: dan verversen de lijsten en de open pagina
+  const [rev, setRev] = useState(0)
 
   const load = useCallback(async (rescan = false): Promise<void> => {
     const r = await api.highriseStatus(rescan)
@@ -79,10 +83,18 @@ export function Highrise() {
 
   useEffect(() => {
     void load()
-    return api.onHighriseProgress((p) => {
+    const offProgress = api.onHighriseProgress((p) => {
       if (p.stage === 'Klaar') void load()
       else setProgress(p)
     })
+    const offUpdated = api.onHighriseUpdated((changed) => {
+      if (changed) setRev((r) => r + 1)
+      void load()
+    })
+    return () => {
+      offProgress()
+      offUpdated()
+    }
   }, [load])
 
   const rescan = async (): Promise<void> => {
@@ -92,7 +104,7 @@ export function Highrise() {
   }
 
   if (!status && !error) return <div className="page muted">Highrise laden…</div>
-  if (status?.imported && !progress) return <HrApp status={status} error={error} />
+  if (status?.imported && !progress) return <HrApp status={status} error={error} rev={rev} onStatus={setStatus} />
   return (
     <div className="page">
       <header className="pane-head">
@@ -158,7 +170,7 @@ function NotFoundCard({ status, error, searching, onRescan }: { status: HrStatus
 type View = 'feed' | 'contacts' | 'tasks' | 'mailbox' | 'about'
 
 /** Highrise zoals in Highrise zelf: links het menu en "Recent bekeken", rechts wat je gekozen hebt. */
-function HrApp({ status, error }: { status: HrStatus; error: string }) {
+function HrApp({ status, error, rev, onStatus }: { status: HrStatus; error: string; rev: number; onStatus: (s: HrStatus) => void }) {
   const [view, setView] = useState<View>('feed')
   // Geopende contacten; met "Vorige" terug
   const [stack, setStack] = useState<string[]>([])
@@ -216,6 +228,7 @@ function HrApp({ status, error }: { status: HrStatus; error: string }) {
     <div className="hr-app">
       <aside className="hr-side" aria-label="Highrise">
         <div className="hr-side-title">Highrise</div>
+        <LiveLine live={status.live} onClick={() => go('about')} />
         <nav className="hr-side-nav">
           <SideItem icon="clock" label="Laatste activiteit" on={on('feed')} onClick={() => go('feed')} />
           <SideItem icon="users" label="Contacten" on={on('contacts')} onClick={() => go('contacts')} />
@@ -243,17 +256,17 @@ function HrApp({ status, error }: { status: HrStatus; error: string }) {
       </aside>
       <section className="hr-main">
         {current && (
-          <ContactPage key={current} id={current} me={me} onOpen={open} onBack={back} onViewed={loadRecent} onTasksChanged={loadTasks} />
+          <ContactPage key={current} id={current} me={me} rev={rev} onOpen={open} onBack={back} onViewed={loadRecent} onTasksChanged={loadTasks} />
         )}
         <div hidden={!on('feed')}>
-          <FeedView active={on('feed')} onOpen={open} />
+          <FeedView active={on('feed')} rev={rev} onOpen={open} />
         </div>
         <div hidden={!on('contacts')}>
-          <ContactsView status={status} active={on('contacts')} onOpen={open} />
+          <ContactsView status={status} active={on('contacts')} rev={rev} onOpen={open} />
         </div>
         {on('tasks') && <TasksView tasks={tasks} me={me} onOpen={open} onChanged={loadTasks} />}
         {mailSeen && <Mailbox hidden={!on('mailbox')} />}
-        {on('about') && <Overview status={status} error={error} />}
+        {on('about') && <Overview status={status} error={error} onStatus={onStatus} />}
       </section>
     </div>
   )
@@ -273,11 +286,12 @@ function SideItem({ icon, label, extra, on, onClick }: { icon: 'clock' | 'users'
 
 const FEED_PAGE = 30
 
-function FeedView({ active, onOpen }: { active: boolean; onOpen: (id: string) => void }) {
+function FeedView({ active, rev, onOpen }: { active: boolean; rev: number; onOpen: (id: string) => void }) {
   const [feed, setFeed] = useState<HrFeed | null>(null)
   const [limit, setLimit] = useState(FEED_PAGE)
   const [error, setError] = useState('')
-  const load = useCallback(() => void api.highriseFeed(0, limit).then((r) => (r.ok ? (setFeed(r.value), setError('')) : setError(r.error))), [limit])
+  // rev: opnieuw laden als er via de Highrise-API iets binnenkwam
+  const load = useCallback(() => void api.highriseFeed(0, limit).then((r) => (r.ok ? (setFeed(r.value), setError('')) : setError(r.error))), [limit, rev])
   useEffect(() => {
     if (active) load()
   }, [active, load])
@@ -307,7 +321,7 @@ function FeedView({ active, onOpen }: { active: boolean; onOpen: (id: string) =>
 
 const PAGE = 200
 
-function ContactsView({ status, active, onOpen }: { status: HrStatus; active: boolean; onOpen: (id: string) => void }) {
+function ContactsView({ status, active, rev, onOpen }: { status: HrStatus; active: boolean; rev: number; onOpen: (id: string) => void }) {
   const [text, setText] = useState('')
   const [kind, setKind] = useState<HrQuery['kind']>('all')
   const [tag, setTag] = useState('')
@@ -340,7 +354,7 @@ function ContactsView({ status, active, onOpen }: { status: HrStatus; active: bo
       stop = true
       clearTimeout(t)
     }
-  }, [text, kind, tag, inNotes, sort, limit, active])
+  }, [text, kind, tag, inNotes, sort, limit, active, rev])
 
   const c = status.counts!
   const kinds: { id: HrQuery['kind']; label: string; n?: number }[] = [
@@ -655,9 +669,99 @@ function TaskRow({ t, onOpen, onChanged, withCompany = true }: { t: HrTask; onOp
   )
 }
 
+// ---------- Live bijwerken via de Highrise-API ----------
+
+/** "10:32" (vandaag) of "8 dec., 10:32" */
+function whenShort(iso: string): string {
+  const d = new Date(iso)
+  if (Number.isNaN(d.getTime())) return ''
+  const time = d.toLocaleTimeString('nl-NL', { hour: '2-digit', minute: '2-digit' })
+  return d.toDateString() === new Date().toDateString() ? time : `${d.toLocaleDateString('nl-NL', { day: 'numeric', month: 'short' })}, ${time}`
+}
+
+/** Onder "Highrise" in het menu: hoe actueel de gegevens zijn. */
+function LiveLine({ live, onClick }: { live?: HrLive; onClick: () => void }) {
+  if (!live) return null
+  const [cls, text] = !live.configured
+    ? ['off', 'Niet live (geen API-sleutel)']
+    : live.running
+      ? ['busy', 'Bijwerken…']
+      : live.error
+        ? ['err', 'Bijwerken lukt niet']
+        : live.lastSync
+          ? ['on', `Bijgewerkt ${whenShort(live.lastSync)}`]
+          : ['off', 'Nog niet bijgewerkt']
+  return (
+    <button className={`link-btn hr-live hr-live-${cls}`} onClick={onClick} title="Over deze gegevens">
+      <span className="dot" />
+      {text}
+    </button>
+  )
+}
+
+function LiveSection({ live, onStatus }: { live?: HrLive; onStatus: (s: HrStatus) => void }) {
+  const act = useAction()
+  const [busy, setBusy] = useState(false)
+  if (!live) return null
+  if (!live.configured)
+    return (
+      <div className="notice notice-warn hr-live-setup">
+        <p>
+          <strong>Nog niet live.</strong> Het dashboard toont nu alleen de export. Om Highrise elke {HR_LIVE_MINUTES} minuten bij te werken is de API-sleutel
+          uit Highrise nodig:
+        </p>
+        <ol>
+          <li>
+            In Highrise: rechtsboven je naam → <em>My Info</em> → tabblad <em>Integrations</em> → kopieer de <em>API token</em>.
+          </li>
+          <li>
+            In het dashboard: <em>Wachtwoorden</em> → nieuwe vermelding met de titel <strong>Highrise API</strong> en de token in het wachtwoordveld, in een groep
+            waar de collega's met Highrise bij kunnen.
+          </li>
+        </ol>
+        <p className="small">Het dashboard ziet dan wat die Highrise-gebruiker ziet, en schrijft niets in Highrise.</p>
+      </div>
+    )
+  const now = async (): Promise<void> => {
+    setBusy(true)
+    const st = await act(() => unwrap(api.highriseSyncNow()), 'Highrise is bijgewerkt.')
+    setBusy(false)
+    if (st) onStatus(st)
+  }
+  const ch = live.changes
+  const running = busy || live.running
+  return (
+    <>
+      <div className="fields">
+        <Row label="Hoe">
+          Elke {HR_LIVE_MINUTES} minuten vraagt het dashboard aan Highrise{live.account ? ` (${live.account})` : ''} wat er veranderd is, zolang je ingelogd bent.
+        </Row>
+        <Row label="Laatst bijgewerkt">{running ? 'Nu bezig…' : live.lastSync ? fmtDate(live.lastSync, true) : 'Nog niet'}</Row>
+        {live.lastChange && <Row label="Laatst iets nieuws">{fmtDate(live.lastChange, true)}</Row>}
+        {ch && (
+          <Row label="Sinds de export">
+            {[
+              `${nf(ch.contacts)} ${ch.contacts === 1 ? 'contact' : 'contacten'} nieuw of gewijzigd`,
+              `${nf(ch.activity)} ${ch.activity === 1 ? 'notitie of e-mail' : 'notities en e-mails'}`,
+              `${nf(ch.deleted)} verwijderd`
+            ].join(' · ')}
+            {live.since && <span className="muted"> (vanaf {fmtDate(live.since)})</span>}
+          </Row>
+        )}
+      </div>
+      {live.error && <div className="notice notice-danger">{live.error}</div>}
+      <div>
+        <button className="btn btn-sm" onClick={() => void now()} disabled={running}>
+          {running ? 'Bijwerken…' : 'Nu bijwerken'}
+        </button>
+      </div>
+    </>
+  )
+}
+
 // ---------- Over deze gegevens ----------
 
-function Overview({ status, error }: { status: HrStatus; error: string }) {
+function Overview({ status, error, onStatus }: { status: HrStatus; error: string; onStatus: (s: HrStatus) => void }) {
   const c = status.counts!
   const stats: [string, string, number][] = [
     ['organisatie', 'organisaties', c.company],
@@ -680,6 +784,8 @@ function Overview({ status, error }: { status: HrStatus; error: string }) {
           </div>
         ))}
       </div>
+      <h3>Live bijwerken</h3>
+      <LiveSection live={status.live} onStatus={onStatus} />
       <h3>Herkomst</h3>
       <div className="fields">
         <Row label="Klaargezet">{fmtDate(status.importedAt, true)}</Row>
@@ -701,8 +807,8 @@ function Overview({ status, error }: { status: HrStatus; error: string }) {
         )}
       </div>
       <p className="muted small">
-        Dit is een momentopname van de Highrise-export in de SharePoint-map 01 Marketing - Sales - Klanten. Zet je daar een nieuwe export neer, dan zet het
-        dashboard die vanzelf klaar, ook op andere pc's.
+        De basis is de Highrise-export in de SharePoint-map 01 Marketing - Sales - Klanten; wat daarna in Highrise verandert, haalt het dashboard op via de
+        Highrise-API (zie Live bijwerken). Zet je een nieuwe export in de map, dan zet het dashboard die vanzelf klaar, ook op andere pc's.
       </p>
       {status.error && (
         <div className="notice notice-warn">De nieuwe export in de SharePoint-map kon niet klaargezet worden: {status.error} Je ziet nog de vorige gegevens.</div>
@@ -746,6 +852,7 @@ function FieldValue({ f }: { f: HrField }) {
 function ContactPage({
   id,
   me,
+  rev,
   onOpen,
   onBack,
   onViewed,
@@ -753,6 +860,8 @@ function ContactPage({
 }: {
   id: string
   me?: string
+  /** Telt op als er via de Highrise-API iets binnenkwam: dan opnieuw laden */
+  rev: number
   onOpen: (id: string) => void
   onBack: () => void
   onViewed: () => void
@@ -773,7 +882,7 @@ function ContactPage({
           onViewed()
         } else setError(r.error)
       }),
-    [id, onViewed]
+    [id, onViewed, rev]
   )
   useEffect(() => load(), [load])
 

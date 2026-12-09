@@ -539,3 +539,14 @@ tr.inactive-row td:first-child, tr.inactive-row td:nth-child(2) { color: var(--m
 .hr-mail-add { max-width: 640px; margin: 24px 30px; padding: 18px 22px; }
 .hr-mail-add h2 { margin: 0; }
 .hr-mail-error { margin: 8px 12px; }
+
+/* Highrise: live bijwerken via de API */
+.hr-live { display: flex; align-items: center; gap: 7px; padding: 0 8px 12px; margin-top: -6px; font-size: 12.5px; color: var(--muted); text-align: left; }
+.hr-live .dot { width: 8px; height: 8px; }
+.hr-live-on .dot { background: var(--ok); }
+.hr-live-busy .dot { background: var(--primary); animation: hr-live-pulse 1s ease-in-out infinite alternate; }
+.hr-live-err .dot { background: var(--danger); }
+.hr-live-err { color: var(--danger); }
+@keyframes hr-live-pulse { from { opacity: 0.35; } to { opacity: 1; } }
+.hr-live-setup p { margin: 0 0 6px; }
+.hr-live-setup ol { margin: 0 0 6px; padding-left: 20px; }

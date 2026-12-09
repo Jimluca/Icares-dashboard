@@ -175,6 +175,29 @@ export interface HrStatus {
   error?: string
   /** Wie er ingelogd is (auteur van nieuwe notities en taken) */
   user?: string
+  /** Bijwerken via de Highrise-API (bovenop de export) */
+  live?: HrLive
+}
+
+/** Zo vaak vraagt het dashboard Highrise wat er veranderd is (zolang iemand ingelogd is). */
+export const HR_LIVE_MINUTES = 5
+
+export interface HrLive {
+  /** Er staat een Highrise-API-sleutel in de kluis waar deze gebruiker bij kan */
+  configured: boolean
+  /** Nu bezig met bijwerken */
+  running: boolean
+  /** "icares.highrisehq.com" */
+  account?: string
+  /** Laatst gelukt (ISO) */
+  lastSync?: string
+  /** Laatst iets nieuws binnengekomen (ISO) */
+  lastChange?: string
+  /** Vanaf dit moment wordt bijgewerkt (de export loopt tot ongeveer hier), ISO */
+  since?: string
+  /** Sinds de export via de API binnengekomen */
+  changes?: { contacts: number; activity: number; deleted: number }
+  error?: string
 }
 
 export interface HrProgress {

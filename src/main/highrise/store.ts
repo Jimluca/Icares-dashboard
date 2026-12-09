@@ -71,6 +71,21 @@ const FILES = { key: 'sleutel.bin', index: 'index.bin', search: 'zoektekst.bin',
 /** Zoektekst per contact: niet eindeloos (een paar contacten hebben duizenden e-mails). */
 const MAX_SEARCH_TEXT = 40_000
 
+/** Waarin "ook zoeken in notities" zoekt: onderwerpen van e-mails, en onderwerp en tekst van de rest. */
+export function searchTextOf(items: StoredActivity[]): string {
+  return items
+    .map((a) => (a.kind === 'email' ? (a.subject ?? '') : [a.subject, a.body].filter(Boolean).join(' ')))
+    .filter(Boolean)
+    .join('\n')
+    .slice(0, MAX_SEARCH_TEXT)
+}
+
+/** Een recente notitie of e-mail in de vorm van "Laatste activiteit" (met alleen het begin van de tekst). */
+export function latestItem(a: StoredActivity, contactId: string): LatestItem {
+  const long = a.body.length > LATEST_TEXT
+  return { ...a, body: long ? a.body.slice(0, LATEST_TEXT) : a.body, contactId, ...(long ? { truncated: true } : {}) }
+}
+
 const tick = (): Promise<void> => new Promise((r) => setImmediate(r))
 
 export interface ImportOptions {
@@ -180,8 +195,7 @@ export async function importExport(o: ImportOptions): Promise<StoreIndex> {
         const items: StoredActivity[] = [...prev, ...fresh]
         for (const a of fresh) {
           if (a.kind === 'task' || !a.written) continue
-          const long = a.body.length > LATEST_TEXT
-          latest.push({ ...a, body: long ? a.body.slice(0, LATEST_TEXT) : a.body, contactId: c.id, ...(long ? { truncated: true } : {}) })
+          latest.push(latestItem(a, c.id))
         }
         if (latest.length > LATEST_MAX * 4) trimLatest()
         c.counts = {
@@ -193,11 +207,7 @@ export async function importExport(o: ImportOptions): Promise<StoreIndex> {
         fs.writeSync(fd, block, 0, block.length, offset)
         activity[c.id] = [offset, block.length]
         offset += block.length
-        searchText[c.id] = items
-          .map((a) => (a.kind === 'email' ? (a.subject ?? '') : [a.subject, a.body].filter(Boolean).join(' ')))
-          .filter(Boolean)
-          .join('\n')
-          .slice(0, MAX_SEARCH_TEXT)
+        searchText[c.id] = searchTextOf(items)
       }
       report('Notities en e-mails lezen', names.length, names.length)
     }
@@ -293,6 +303,15 @@ export class Store {
 
   searchText(): Record<string, string> {
     return unpack<Record<string, string>>(this.cipher, fs.readFileSync(path.join(this.dir, FILES.search)))
+  }
+
+  /** Versleutelen met dezelfde sleutel (voor wat er via de API bijkomt, zie live.ts) */
+  seal(value: unknown): Buffer {
+    return pack(this.cipher, value)
+  }
+
+  unseal<T>(buf: Buffer): T {
+    return unpack<T>(this.cipher, buf)
   }
 }
 

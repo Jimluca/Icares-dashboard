@@ -21,7 +21,7 @@ const METHODS: (keyof Api)[] = [
   'prijzenLaden', 'prijzenOpslaan', 'wefactSleutelGroep', 'wefactDebiteuren', 'wefactDebiteur', 'documentMaken', 'documentOpenen',
   'highriseStatus', 'highriseSearch', 'highriseDetail', 'highriseBody', 'highriseFeed', 'highriseRecent', 'highriseTasks',
   'highriseAddNote', 'highriseDeleteNote', 'highriseAddTask', 'highriseUpdateTask', 'highriseDeleteTask',
-  'mailboxList', 'mailboxAdd', 'mailboxRemove',
+  'mailboxList', 'mailboxAdd', 'mailboxRemove', 'highriseSyncNow',
   'checkRequirements', 'installRequirement', 'getSettings', 'saveSettings', 'pickFolder'
 ]
 
@@ -61,6 +61,12 @@ api.onHighriseProgress = (cb: (p: unknown) => void) => {
   const listener = (_e: unknown, p: unknown): void => cb(p)
   ipcRenderer.on('icares:highriseProgress', listener)
   return () => ipcRenderer.removeListener('icares:highriseProgress', listener)
+}
+
+api.onHighriseUpdated = (cb: (changed: boolean) => void) => {
+  const listener = (_e: unknown, changed: boolean): void => cb(!!changed)
+  ipcRenderer.on('icares:highriseUpdated', listener)
+  return () => ipcRenderer.removeListener('icares:highriseUpdated', listener)
 }
 
 contextBridge.exposeInMainWorld('icares', api as unknown as Api)

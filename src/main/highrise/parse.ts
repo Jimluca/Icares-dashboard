@@ -122,10 +122,10 @@ export function parseTxtAddress(v: string): HrAddress {
   return { street: parts.join(',').trim(), city, state, zip, country }
 }
 
-const KIND_NL: Record<string, string> = { Work: 'werk', Home: 'thuis', Other: 'overig', Mobile: 'mobiel', Fax: 'fax', Pager: 'pager', Skype: 'Skype', Personal: 'persoonlijk', Business: 'zakelijk' }
+export const KIND_NL: Record<string, string> = { Work: 'werk', Home: 'thuis', Other: 'overig', Mobile: 'mobiel', Fax: 'fax', Pager: 'pager', Skype: 'Skype', Personal: 'persoonlijk', Business: 'zakelijk' }
 
 /** "3a. Contact person organisation (Y/N)" -> sorteersleutel en label zonder nummer. */
-function customLabel(col: string): { key: string; label: string } {
+export function customLabel(col: string): { key: string; label: string } {
   const m = /^(\d+)([a-z]?)\.?\s*(.*)$/.exec(col.trim())
   if (!m) return { key: `999-${col}`, label: col.trim() }
   return { key: `${m[1].padStart(3, '0')}${m[2] || ' '}`, label: m[3].trim() || col.trim() }
