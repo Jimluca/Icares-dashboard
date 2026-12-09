@@ -1,6 +1,6 @@
 # Icares Dashboard
 
-Intern Windows-programma van Icares: **Documenten** en **Wie is wie** uit Microsoft 365, en de overdracht van Robert: een versleutelde wachtwoordkluis (met 2FA-codes) en zijn scripts. Inloggen gaat met een wachtwoord, met twee rollen: **super admin** en **admin**.
+Intern Windows-programma van Icares: **Documenten** en **Wie is wie** uit Microsoft 365, **Highrise** (de klantgegevens uit het oude CRM), en de overdracht van Robert: een versleutelde wachtwoordkluis (met 2FA-codes) en zijn scripts. Inloggen gaat met een wachtwoord, met twee rollen: **super admin** en **admin**.
 
 > Status: lokale ontwikkelversie. Er is nog geen installer, en er is nog geen update-bestand om de kluis naar collega's te sturen.
 
@@ -21,6 +21,7 @@ De tijdelijke inlogwachtwoorden staan in `dev-credentials.local.txt`. Die worden
 | Kluis (versleuteld) | `%APPDATA%\IcaresDashboard\vault.json`, met de vorige versie als `vault.json.bak` |
 | Instellingen per pc | `%APPDATA%\IcaresDashboard\settings.json` (ook de Microsoft 365-ID's, bibliotheken en favorieten) |
 | Microsoft 365-koppeling (versleuteld met Windows) | `%APPDATA%\IcaresDashboard\m365-cache.bin` |
+| Highrise-gegevens (versleuteld, alleen deze Windows-gebruiker) | `%LOCALAPPDATA%\IcaresDashboard\highrise` |
 | Foto's van collega's (7 dagen) | `%LOCALAPPDATA%\IcaresDashboard\fotos` |
 | Scripts | SharePoint `MT - Documents\Scripts`, standaard `%USERPROFILE%\Icares B.V\MT - Documents\Scripts` |
 | Python-omgeving linkchecker | `%LOCALAPPDATA%\IcaresDashboard\venvs\linkchecker`, per pc en niet in SharePoint |
@@ -66,6 +67,44 @@ Dit is gedaan: de ID's van de registratie staan als standaard in `src/shared/m36
 5. **Beheerderstoestemming verlenen voor Icares B.V.**
 6. Zet de twee ID's in `ICARES_M365` in `src/shared/m365.ts` (of vul ze per pc in bij **Deze pc → Microsoft 365**). Er is geen clientgeheim nodig.
 
+## Highrise
+
+Het menu **Highrise** werkt zoals Highrise zelf: links een menu met **Laatste activiteit**, **Contacten**, **Taken** en **Mailbox**, en daaronder **Recent bekeken**. Rechts staat wat je kiest. Een organisatie toont bovenaan een vak voor een nieuwe notitie, daaronder de tabbladen *Activiteit* (de notities, e-mails en taken van de organisatie en haar personen, nieuwste eerst) en *personen*, en rechts de taken, contactgegevens, achtergrond en overige velden. Alleen zichtbaar met het recht "Highrise (klantgegevens)" (de super admin ziet het altijd).
+
+- **Laatste activiteit**: de nieuwste notities en e-mails van iedereen (tot 500 uit de export, plus de notities uit het dashboard).
+- **Contacten**: alle organisaties en personen, met zoekbalk, filters op soort en tag, en "ook zoeken in notities".
+- **Recent bekeken**: wat je het laatst geopend hebt staat bovenaan (hooguit 10). Per gebruiker, op deze pc (`%LOCALAPPDATA%\IcaresDashboard\highrise-recent.json`). Een beginlijst kan in dat bestand onder `start`.
+- **Notities** maak je op de pagina van een organisatie of persoon (Ctrl+Enter voegt toe). Alleen je eigen notities kun je verwijderen.
+- **Taken** gaan altijd over een organisatie (en eventueel een persoon) en zijn voor Jim, Hans, Karin, Jordy of Enzo, met een datum als dat nodig is. Afvinken, iemand anders toewijzen en verwijderen kan in *Taken* en op de pagina van de organisatie. *Taken* toont standaard je eigen taken; "te laat" staat in het menu.
+- **Gedeeld met collega's**: nieuwe notities en taken staan in de submap **Highrise - notities en taken** van dezelfde SharePoint-map, als één klein JSON-bestand per wijziging. Zo passen twee pc's nooit hetzelfde bestand aan (dan maakt OneDrive conflictkopieën). Het dashboard leest nieuwe bestanden van collega's vanzelf. Ze komen **niet** in Highrise zelf. Is de map even niet bereikbaar, dan blijft zichtbaar wat er al was; toevoegen kan dan niet.
+
+- **Geen import nodig**: het dashboard haalt de export (`contacts.csv` met `highrise-export-….zip` ernaast) zelf uit de SharePoint-map **01 Marketing - Sales - Klanten** in de bibliotheek Personeel, via OneDrive gesynchroniseerd als `%USERPROFILE%\Icares B.V\Personeel - Documents\01 Marketing - Sales - Klanten` (of `Personeel - Documenten`; anders de "Map sales" uit *Deze pc*). Een submap daarvan mag ook. Zo werkt het op elke pc waar die map gesynchroniseerd is. Direct na het inloggen wordt de export op de achtergrond klaargezet: zo'n 15 seconden, alleen de eerste keer op een pc. Daarna opent Highrise meteen.
+- **De map is de bron**: staat er een andere export in de map (andere grootte of datum), dan wordt die vanzelf klaargezet zodra iemand inlogt of het menu opent. Dezelfde export op een andere plek wordt niet opnieuw klaargezet. Is de map even niet bereikbaar, dan blijft de laatst klaargezette versie open. Een CSV zonder kolom "Highrise ID" wordt genegeerd.
+- **Niet gevonden?** Dan toont de pagina waar gezocht is, met *Opnieuw zoeken*.
+- **Opslag**: alleen op deze pc, versleuteld (AES-256-GCM). De sleutel is met Windows versleuteld, dus alleen dezelfde Windows-gebruiker kan de gegevens openen; voor een andere gebruiker wordt alles opnieuw klaargezet. Niets gaat naar SharePoint of git.
+- **Zoeken** op naam, organisatie, e-mail, plaats of tag; met het vinkje ook in notities, taken en e-mailonderwerpen. Zonder accenten ("sanchez" vindt "Sánchez").
+- De export is Ruby-YAML met eigenaardigheden (inspringgetallen vanaf de linkerkant, meerdere adressen in één CSV-cel); `src/main/highrise/parse.ts` vangt die op.
+
+### Mailbox
+
+Onder **Highrise → Mailbox** koppelt iedereen zijn eigen mailbox(en), bijvoorbeeld `jim@icares.nl` en `support@icares.nl`. Outlook op het web opent **in** het dashboard (een `<webview>`, geen apart venster), elke mailbox in een eigen tabblad met een eigen, blijvende login. Inloggen gebeurt op de inlogpagina van Microsoft: het dashboard ziet en bewaart geen wachtwoorden. *Ontkoppelen* logt die mailbox op deze pc uit.
+
+- Beveiliging (`src/main/mailbox.ts`): de webview krijgt geen Node en geen preload van het dashboard, en draait in een sandbox. Alleen een `persist:mailbox-…`-sessie met `https://outlook.office.com/` wordt toegelaten. Pagina's buiten Outlook en het inloggen van Microsoft openen in de gewone browser.
+- Welke mailboxen iemand gekoppeld heeft, staat per gebruiker in `%LOCALAPPDATA%\IcaresDashboard\mailboxen.json` (alleen de adressen).
+
+### Bcc naar Highrise (eenmalig, Exchange-beheerder)
+
+Elke verstuurde mail moet in bcc naar de Highrise-dropbox `dropbox@11462562.icares.highrisehq.com`. Dat regelt een **transportregel in Exchange**, niet het dashboard. Zo gaat ook mail vanaf telefoon, Outlook op het bureaublad en Outlook op het web mee, en kan niemand het vergeten.
+
+1. Open het [Exchange-beheercentrum](https://admin.exchange.microsoft.com) → **Mail flow** → **Rules** → **Add a rule** → **Create a new rule**.
+2. Naam: `Bcc naar Highrise`.
+3. *Apply this rule if*: **The sender** → **is this person** → `jim@icares.nl` en `support@icares.nl`.
+4. *Do the following*: **Add recipients** → **to the Bcc box** → `dropbox@11462562.icares.highrisehq.com`.
+5. *Except if* (aanrader): **The recipient** → **is this person** → `dropbox@11462562.icares.highrisehq.com`, zodat er geen dubbele komt als iemand hem zelf al in bcc zet.
+6. Opslaan en de regel **inschakelen**. Het kan tot een half uur duren voor hij werkt.
+
+Highrise neemt dropbox-mail alleen aan van een afzender die als gebruiker (of extra e-mailadres van een gebruiker) in Highrise bekend is. Voeg `support@icares.nl` daar dus toe als extra adres, anders komt mail van support@ niet aan.
+
 ## Administratie
 
 Het menu **Administratie** toont de bestaande administratie-app (map `Wefact automatisering`, Python/Flask op `127.0.0.1:47815`) in het dashboard en start die als hij nog niet draait. Alleen gebruikers met het recht "Administratie (WeFact)" zien het. Op een nieuwe pc biedt het dashboard `installeren.bat` aan.
@@ -91,6 +130,12 @@ npm run e2e
 ```powershell
 npm run e2e:documenten
 ```
+
+```powershell
+npm run e2e:highrise
+```
+
+`npm run e2e:highrise` zet een kleine nagemaakte Highrise-export (`tests/helpers/highrise-export.ts`) in een tijdelijke zoekmap (`ICARES_HIGHRISE_SEARCH`, in plaats van de SharePoint-map), laat het dashboard hem zelf vinden en klaarzetten, en klikt het menu, Recent bekeken, zoeken, organisaties, personen, notities en taken (ook van een "collega"), de mailbox (koppelen met een nep-adres, de beveiliging van de webview, ontkoppelen), opnieuw inloggen, een nieuwe export, een map die even weg is en een verplaatste export door. Met `ICARES_SETTINGS` gezet (alle e2e-tests) wordt de echte SharePoint-map nooit gelezen.
 
 `npm run e2e:documenten` start het echte programma met een tijdelijke testkluis en een nagebootste Microsoft Graph (`tests/fake-graph.mjs`) en klikt Documenten, Wie is wie en de koppeling door. Het raakt de echte kluis, instellingen en SharePoint niet; schermafbeeldingen komen in `test-output/`.
 

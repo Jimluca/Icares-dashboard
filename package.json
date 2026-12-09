@@ -16,9 +16,11 @@
     "e2e": "electron-vite build && node tests/e2e.mjs",
     "dist": "electron-vite build && electron-builder --win portable nsis",
     "e2e:documenten": "electron-vite build && node tests/e2e-documenten.mjs",
-    "e2e:offertes": "electron-vite build && node tests/e2e-offertes.mjs"
+    "e2e:offertes": "electron-vite build && node tests/e2e-offertes.mjs",
+    "e2e:highrise": "electron-vite build && node tests/e2e-highrise.mjs"
   },
   "devDependencies": {
+    "@types/js-yaml": "^4.0.9",
     "@types/node": "^26.6.6",
     "@types/nodemailer": "^8.0.2",
     "@types/react": "^19.3.0",
@@ -41,6 +43,7 @@
     "docxtemplater": "^3.71.1",
     "exceljs": "^4.4.0",
     "imapflow": "^2.12.2",
+    "js-yaml": "^4.3.3",
     "jsqr": "^1.4.0",
     "mysql2": "^3.24.6",
     "nodemailer": "^10.6.1",

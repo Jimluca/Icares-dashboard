@@ -1,4 +1,5 @@
 // Vaste plekken op de pc. Werkt zowel binnen Electron als in losse Node-scripts.
+import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 
@@ -22,8 +23,18 @@ export function settingsPath(): string {
 
 /** Map "01 Marketing - Sales - Klanten" in de gesynchroniseerde SharePoint-bibliotheek "Personeel - Documenten":
  *  prijslijsten, offertesjablonen en klantmappen. */
+/**
+ * De sales-map in de gesynchroniseerde SharePoint-bibliotheek Personeel. OneDrive noemt die map
+ * "Personeel - Documents" of "Personeel - Documenten" (verschilt per pc/taal).
+ */
+export function salesRootCandidates(): string[] {
+  return ['Personeel - Documents', 'Personeel - Documenten'].map((lib) => path.join(os.homedir(), 'Icares B.V', lib, '01 Marketing - Sales - Klanten'))
+}
+
 export function defaultSalesRoot(): string {
-  return process.env.ICARES_SALES_ROOT ?? path.join(os.homedir(), 'Icares B.V', 'Personeel - Documenten', '01 Marketing - Sales - Klanten')
+  if (process.env.ICARES_SALES_ROOT) return process.env.ICARES_SALES_ROOT
+  const all = salesRootCandidates()
+  return all.find((p) => fs.existsSync(p)) ?? all[0]
 }
 
 /** Standaard scriptmap: de gesynchroniseerde SharePoint-bibliotheek "MT - Documents". */

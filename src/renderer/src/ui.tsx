@@ -92,7 +92,7 @@ export function Empty({ children }: { children: ReactNode }) {
   return <div className="empty">{children}</div>
 }
 
-export function Icon({ name }: { name: 'lock' | 'key' | 'terminal' | 'pc' | 'shield' | 'copy' | 'eye' | 'eyeoff' | 'link' | 'edit' | 'plus' | 'folder' | 'doc' | 'play' | 'search' | 'clock' | 'logout' | 'users' | 'star' | 'mail' | 'phone' | 'chat' | 'cloud' | 'back' }) {
+export function Icon({ name }: { name: 'lock' | 'key' | 'terminal' | 'pc' | 'shield' | 'copy' | 'eye' | 'eyeoff' | 'link' | 'edit' | 'plus' | 'folder' | 'doc' | 'play' | 'search' | 'clock' | 'logout' | 'users' | 'star' | 'mail' | 'phone' | 'chat' | 'cloud' | 'back' | 'building' | 'info' | 'check' | 'trash' }) {
   const paths: Record<string, string> = {
     lock: 'M7 11V8a5 5 0 0 1 10 0v3M5 11h14v10H5z',
     key: 'M15 7a4 4 0 1 1-3.9 5H3v3h3v3h3v-3h2.1A4 4 0 0 1 15 7z',
@@ -117,7 +117,11 @@ export function Icon({ name }: { name: 'lock' | 'key' | 'terminal' | 'pc' | 'shi
     phone: 'M5 3h4l2 5-2.5 1.5a11 11 0 0 0 6 6L16 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 5a2 2 0 0 1 2-2z',
     chat: 'M4 5h16v11H8l-4 4zM8 9h8M8 12h5',
     cloud: 'M7 18a5 5 0 1 1 .9-9.9A6 6 0 0 1 19 10a4 4 0 0 1-1 8z',
-    back: 'M19 12H5M11 6l-6 6 6 6'
+    back: 'M19 12H5M11 6l-6 6 6 6',
+    building: 'M4 21V6l8-3v18M12 9h8v12M3 21h18M7 9h2M7 13h2M7 17h2M15 13h2M15 17h2',
+    info: 'M12 21a9 9 0 1 1 0-18 9 9 0 0 1 0 18zM12 11v6M12 7.5v.5',
+    check: 'M4 6h2M4 12h2M4 18h2M9 6h11M9 12h11M9 18h11',
+    trash: 'M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3'
   }
   return (
     <svg className="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">

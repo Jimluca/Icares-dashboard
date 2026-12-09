@@ -76,6 +76,8 @@ try {
   ok('zijbalk heeft geen "Prijslijsten (binnenkort)" meer', !(await page.locator('nav').innerText()).includes('Binnenkort'))
   await page.locator('nav').getByRole('button', { name: 'Offertes & licenties' }).click()
   await main.getByRole('heading', { name: 'Offertes & licenties' }).waitFor()
+  // De prijzen laden na de kop; even wachten op de bron
+  await main.getByText(/^Prijzen: /).waitFor()
   ok('bron: ingebouwde prijzen', (await main.innerText()).includes('Prijzen: ingebouwde prijslijsten'))
 
   // IP Standaard 2026, Basis met 5 instrumenten en Skills Match
