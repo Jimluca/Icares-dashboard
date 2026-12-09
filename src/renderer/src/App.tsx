@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type { SessionInfo } from '../../shared/types'
 import { api, unwrap } from './api'
 import { Admin } from './Admin'
@@ -11,7 +11,8 @@ import { Passwords } from './Passwords'
 import { Scripts } from './Scripts'
 import { ThisPc } from './ThisPc'
 import { MailProvider } from './mail'
-import { MailPagina } from './MailPagina'
+import { MailMenuKnop, MailPagina } from './MailPagina'
+import type { MailVerzoek } from '../../shared/mail'
 import { Icon, Modal, useAction, useToast } from './ui'
 
 type Page = 'documenten' | 'wieiswie' | 'passwords' | 'scripts' | 'pc' | 'admin' | 'administratie' | 'offertes'
@@ -116,6 +117,11 @@ function Login({ onLogin }: { onLogin: (s: SessionInfo) => void }) {
 
 function Shell({ session, onLogout, onRefresh }: { session: SessionInfo; onLogout: () => void; onRefresh: () => void }) {
   const [page, setPage] = useState<Pagina>('documenten')
+  const [mailVerzoek, setMailVerzoek] = useState<MailVerzoek | undefined>(undefined)
+  const naarMail = useCallback((v?: MailVerzoek) => {
+    setMailVerzoek(v)
+    setPage('mail')
+  }, [])
   const [changePw, setChangePw] = useState(false)
   const isSuper = session.role === 'superadmin'
   const canAdministratie = isSuper || session.scriptIds.includes('administratie')
@@ -138,10 +144,7 @@ function Shell({ session, onLogout, onRefresh }: { session: SessionInfo; onLogou
           </span>
         </div>
         <nav>
-          <button className={`nav-item ${page === 'mail' ? 'active' : ''}`} onClick={() => setPage('mail')}>
-            <Icon name="mail" />
-            Mail
-          </button>
+          <MailMenuKnop actief={page === 'mail'} openen={naarMail} />
           {nav.map((n) => (
             <button key={n.id} className={`nav-item ${page === n.id ? 'active' : ''}`} onClick={() => setPage(n.id)}>
               <Icon name={n.icon} />
@@ -178,7 +181,7 @@ function Shell({ session, onLogout, onRefresh }: { session: SessionInfo; onLogou
         </div>
       </aside>
       <main className="content">
-        {page === 'mail' && <MailPagina />}
+        {page === 'mail' && <MailPagina verzoek={mailVerzoek} />}
         {page === 'documenten' && <Documenten />}
         {page === 'wieiswie' && <WieIsWie />}
         {page === 'passwords' && <Passwords session={session} />}

@@ -97,6 +97,25 @@ export interface MailKop {
   bijlagen: boolean
 }
 
+/** Melding van het hoofdproces na een controle van een gedeelde mailbox (support@). */
+export interface MailStatus {
+  mailboxId: string
+  adres: string
+  ongelezen: number
+  /** Nieuwe mails sinds de vorige controle (leeg = alleen de teller bijwerken) */
+  nieuw: MailKop[]
+  /** Meldingen staan aan voor deze gebruiker (anders alleen de teller) */
+  melden: boolean
+}
+
+/** Verzoek om de pagina Mail te openen op een mailbox (en eventueel een mail), bijv. na een klik op een melding. */
+export interface MailVerzoek {
+  mailboxId: string
+  uid?: number
+  /** Volgnummer, zodat hetzelfde verzoek nog een keer kan */
+  nr: number
+}
+
 export interface InboxView {
   koppen: MailKop[]
   /** Aantal mails in de inbox */

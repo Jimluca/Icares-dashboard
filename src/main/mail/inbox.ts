@@ -222,6 +222,17 @@ export function testInbox(map: string) {
       fs.writeFileSync(bestand, JSON.stringify(t, null, 2))
       return { ...i, uid }
     },
+    /** Zoals controleer() in melder.ts: nieuwe mails vanaf `vanaf`, aantal ongelezen. */
+    controle(vanaf: number | null) {
+      const t = lees()
+      const hoogste = Math.max(0, ...t.koppen.map((k) => k.uid))
+      return {
+        uidValidity: '1',
+        uidNext: hoogste + 1,
+        ongelezen: t.koppen.filter((k) => !k.gelezen).length,
+        nieuw: vanaf === null ? [] : t.koppen.filter((k) => k.uid >= vanaf).sort((a, b) => a.uid - b.uid)
+      }
+    },
     bijlage(uid: number, deel: string): { naam: string; data: Buffer } {
       const t = lees()
       const b = t.inhoud[String(uid)]?.bijlagen.find((x) => x.deel === deel)

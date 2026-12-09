@@ -3,7 +3,7 @@ import crypto from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { app, BrowserWindow, clipboard, dialog, ipcMain, nativeImage, shell } from 'electron'
+import { app, BrowserWindow, clipboard, dialog, ipcMain, nativeImage, Notification, shell } from 'electron'
 import { channel, type Api, type CopyField, type EditableEntry, type SettingsView } from '../shared/ipc'
 import { SCRIPTS } from '../shared/scripts'
 import type { Entry, EntryInput, EntrySummary, Result } from '../shared/types'
@@ -28,8 +28,20 @@ import { openVault, readVaultFile, VaultError, writeVaultFile, type VaultSession
 import { parseTotp, totpCode } from './vault/totp'
 import * as m365 from './m365/service'
 import { controleerBijlagen, controleerLogin, eigenMailbox, gedeeldeMailboxen, verstuur, type MailboxLogin } from './mail/combell'
-import { bewaarHandtekening, bewaarKoppeling, bewaarLaatsteVan, koppelingenVan, verwijderKoppeling, voorkeurenVan } from './mail/voorkeuren'
+import {
+  bewaarGezien,
+  bewaarHandtekening,
+  bewaarKoppeling,
+  bewaarLaatsteVan,
+  gezienVan,
+  koppelingenVan,
+  meldingenAan,
+  verwijderKoppeling,
+  voorkeurenVan,
+  zetMeldingen
+} from './mail/voorkeuren'
 import { inboxBijlage, inboxLees, inboxLijst, testInbox, veiligeNaam } from './mail/inbox'
+import { Melder, meldingTekst, type Melding } from './mail/melder'
 import { MEDEWERKER_ADRESSEN, type MailConcept } from '../shared/mail'
 import { laadPrijzen, slaPrijzenOp } from './prijzen/opslag'
 import { maakDocument } from './documenten/service'
@@ -43,6 +55,8 @@ const here = path.dirname(fileURLToPath(import.meta.url))
 // Tests draaien met een eigen gegevensmap, zodat ze naast een geopend dashboard kunnen lopen
 // (het dashboard laat maar één exemplaar per gegevensmap toe).
 if (process.env.ICARES_USERDATA) app.setPath('userData', process.env.ICARES_USERDATA)
+// Nodig voor Windows-meldingen (de installatie maakt een snelkoppeling met dit id)
+if (process.platform === 'win32') app.setAppUserModelId(app.isPackaged ? 'nl.icares.dashboard' : process.execPath)
 const LOCK_AFTER_MS = 10 * 60 * 1000
 const CLIPBOARD_CLEAR_S = 30
 
@@ -54,6 +68,10 @@ let fontysLast: { file: string; settings: FontysSettings; plan: FontysPlan } | n
 let blockedUntil = 0
 /** Bijlagen die de gebruiker in deze sessie zelf met de bestandskiezer heeft gekozen (kleine letters). */
 const gekozenBijlagen = new Set<string>()
+/** Kijkt zolang er iemand ingelogd is of er nieuwe mail op support@ is. */
+let mailMelder: Melder | null = null
+/** Open Windows-meldingen (vasthouden, anders werkt klikken niet meer) */
+const mailMeldingen = new Set<Notification>()
 
 // ---------- sessie ----------
 function touch(): void {
@@ -67,8 +85,54 @@ function lock(): void {
   cancelLinkCheck()
   people.resetPlatformSession()
   gekozenBijlagen.clear()
+  mailMelder?.stop() // vergrendeld: niet meer controleren (de keuze van de gebruiker)
+  mailMelder = null
   if (lockTimer) clearTimeout(lockTimer)
   win?.webContents.send('icares:locked')
+}
+
+/** Na inloggen: support@ in de gaten houden. Eerste ronde meldt wat er sinds het vorige inloggen binnenkwam. */
+function startMailMelder(): void {
+  mailMelder?.stop()
+  const s = session
+  if (!s) return
+  const userId = s.info().userId
+  const test = mailTestMap()
+  mailMelder = new Melder({
+    boxen: () => (session === s ? gedeeldeMailboxen(s.listEntries(), ipi.ipiConfig(s).smtpEntryId) : []),
+    gezien: { lees: (a) => gezienVan(userId, a), bewaar: (a, g) => bewaarGezien(userId, a, g) },
+    controleer: test ? async (_b, vanaf) => testInbox(test).controle(vanaf) : undefined,
+    intervalMs: Number(process.env.ICARES_MAIL_POLL_MS) || 60_000,
+    melden: (m) => {
+      const melden = meldingenAan(userId)
+      win?.webContents.send('icares:mailStatus', { ...m, melden })
+      if (m.nieuw.length && melden) toonMailMelding(m)
+    }
+  })
+  mailMelder.start()
+}
+
+function toonMailMelding(m: Melding): void {
+  const { titel, tekst } = meldingTekst(m)
+  if (win && !win.isFocused()) {
+    win.flashFrame(true) // knipperen in de taakbalk tot het venster weer actief is
+    win.once('focus', () => win?.flashFrame(false))
+  }
+  const test = mailTestMap()
+  if (test) return void fs.appendFileSync(path.join(test, 'meldingen.log'), `${titel} | ${tekst.replace(/\n/g, ' | ')}\n`)
+  if (!Notification.isSupported()) return
+  const n = new Notification({ title: titel, body: tekst })
+  mailMeldingen.add(n)
+  n.on('click', () => {
+    mailMeldingen.delete(n)
+    if (!win) return
+    if (win.isMinimized()) win.restore()
+    win.show()
+    win.focus()
+    win.webContents.send('icares:mailOpenen', { mailboxId: m.mailboxId, uid: m.nieuw.length === 1 ? m.nieuw[0].uid : undefined })
+  })
+  n.on('close', () => mailMeldingen.delete(n))
+  n.show()
 }
 
 function need(): VaultSession {
@@ -237,6 +301,7 @@ const handlers: Handlers = {
       }
       failedLogins = 0
       touch()
+      startMailMelder()
       return session.info()
     }),
   logout: () => lock(),
@@ -902,6 +967,12 @@ const handlers: Handlers = {
       if (r.canceled || !r.filePath) return null
       fs.writeFileSync(r.filePath, b.data)
       return r.filePath
+    }),
+  mailMeldingen: (aan) =>
+    wrap(() => {
+      const id = need().info().userId
+      if (typeof aan === 'boolean') zetMeldingen(id, aan)
+      return meldingenAan(id)
     }),
   mailBijlagenDoorsturen: (mailboxId, uid) =>
     wrap(async () => {

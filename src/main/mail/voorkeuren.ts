@@ -22,6 +22,10 @@ interface Voorkeuren {
   handtekeningen: Record<string, Record<string, string>>
   /** userId → zelf gekoppelde mailboxen */
   koppelingen: Record<string, Koppeling[]>
+  /** userId → mailboxadres → tot waar de inbox al gezien is (voor meldingen van nieuwe mail) */
+  gezien: Record<string, Record<string, { uidValidity: string; uid: number }>>
+  /** userId → meldingen bij nieuwe mail aan (standaard aan) */
+  meldingen: Record<string, boolean>
 }
 
 export const voorkeurenPad = (): string => path.join(path.dirname(settingsPath()), 'mail.json')
@@ -29,9 +33,15 @@ export const voorkeurenPad = (): string => path.join(path.dirname(settingsPath()
 function lees(bestand: string): Voorkeuren {
   try {
     const v = JSON.parse(fs.readFileSync(bestand, 'utf8')) as Partial<Voorkeuren>
-    return { laatsteVan: { ...(v.laatsteVan ?? {}) }, handtekeningen: { ...(v.handtekeningen ?? {}) }, koppelingen: { ...(v.koppelingen ?? {}) } }
+    return {
+      laatsteVan: { ...(v.laatsteVan ?? {}) },
+      handtekeningen: { ...(v.handtekeningen ?? {}) },
+      koppelingen: { ...(v.koppelingen ?? {}) },
+      gezien: { ...(v.gezien ?? {}) },
+      meldingen: { ...(v.meldingen ?? {}) }
+    }
   } catch {
-    return { laatsteVan: {}, handtekeningen: {}, koppelingen: {} }
+    return { laatsteVan: {}, handtekeningen: {}, koppelingen: {}, gezien: {}, meldingen: {} }
   }
 }
 
@@ -75,6 +85,26 @@ export function bewaarKoppeling(userId: string, adres: string, geheim: SealedBox
   const lijst = (v.koppelingen[userId] ?? []).filter((k) => k.adres !== a)
   lijst.push({ adres: a, geheim, op: new Date().toISOString() })
   v.koppelingen[userId] = lijst.sort((x, y) => x.adres.localeCompare(y.adres))
+  schrijf(bestand, v)
+}
+
+export function gezienVan(userId: string, adres: string, bestand = voorkeurenPad()): { uidValidity: string; uid: number } | undefined {
+  return lees(bestand).gezien[userId]?.[adres.trim().toLowerCase()]
+}
+
+export function bewaarGezien(userId: string, adres: string, g: { uidValidity: string; uid: number }, bestand = voorkeurenPad()): void {
+  const v = lees(bestand)
+  v.gezien[userId] = { ...(v.gezien[userId] ?? {}), [adres.trim().toLowerCase()]: { uidValidity: String(g.uidValidity), uid: Math.max(0, Math.floor(g.uid)) } }
+  schrijf(bestand, v)
+}
+
+export function meldingenAan(userId: string, bestand = voorkeurenPad()): boolean {
+  return lees(bestand).meldingen[userId] !== false
+}
+
+export function zetMeldingen(userId: string, aan: boolean, bestand = voorkeurenPad()): void {
+  const v = lees(bestand)
+  v.meldingen[userId] = !!aan
   schrijf(bestand, v)
 }
 
