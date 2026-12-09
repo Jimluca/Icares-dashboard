@@ -120,7 +120,7 @@ export function ThisPc() {
                   Kiezen…
                 </button>
               </div>
-              {!settings.salesRootExists && <em className="form-error">Deze map bestaat niet op deze pc. Synchroniseer "Personeel - Documenten" of kies de juiste map.</em>}
+              {!settings.salesRootExists && <em className="form-error">Deze map bestaat niet op deze pc. Synchroniseer de SharePoint-bibliotheek "Personeel" met OneDrive of kies de juiste map.</em>}
             </label>
             <div className="grid-form">
               <label className="field">

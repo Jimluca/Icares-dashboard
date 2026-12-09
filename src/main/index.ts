@@ -8,6 +8,7 @@ import { channel, type Api, type CopyField, type EditableEntry, type SettingsVie
 import { SCRIPTS } from '../shared/scripts'
 import type { Entry, EntryInput, EntrySummary, Result } from '../shared/types'
 import type { DocRef } from '../shared/m365'
+import type { HrMailbox } from '../shared/highrise'
 import { vaultPath } from './paths'
 import { findScript, insideRoot, runScript, scriptFolder, scriptPath, toView } from './scripts/runner'
 import { checkRequirement, installRequirement, LABELS, PC_REQUIREMENTS } from './scripts/requirements'
@@ -33,6 +34,8 @@ import { naarPdf } from './documenten/pdf'
 import { GEEN_SLEUTEL, kiesWefactSleutel, WeFact } from './wefact/client'
 import { controleerPrijstabel } from '../shared/prijzen/jaar'
 import { findQrPayloads, parseMigration, toOtpauthUri } from './vault/qr'
+import * as highrise from './highrise/service'
+import { addMailbox, forgetMailboxSession, guardMailboxWebviews, listMailboxes, mailboxPartition, mailboxUrl, removeMailbox } from './mailbox'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 
@@ -60,6 +63,7 @@ function lock(): void {
   db.tunnel.close()
   cancelLinkCheck()
   people.resetPlatformSession()
+  highrise.forget()
   if (lockTimer) clearTimeout(lockTimer)
   win?.webContents.send('icares:locked')
 }
@@ -108,6 +112,30 @@ function settingsView(): SettingsView {
 }
 
 /** Offertes, licenties en conceptfacturen: eigen recht (super admin altijd). */
+/** Gekoppelde mailboxen (per gebruiker, op deze pc; naast de Highrise-gegevens). */
+const mailboxFile = (): string => path.join(path.dirname(highrise.dataDir()), 'mailboxen.json')
+const mailboxView = (list: string[]): HrMailbox[] => list.map((address) => ({ address, partition: mailboxPartition(address), url: mailboxUrl(address) }))
+
+/** Voortgang naar het scherm en een regel in het logboek als de export klaarstaat. */
+function highriseHooks(who: string): highrise.PrepareHooks {
+  return {
+    onProgress: (p) => win?.webContents.send('icares:highriseProgress', p),
+    onImported: (files, index) =>
+      audit(
+        who,
+        'Highrise-export klaargezet',
+        0,
+        `${files.map((f) => path.basename(f)).join(', ')}: ${index.contacts.filter((c) => c.kind === 'company' || c.kind === 'person').length} contacten`
+      )
+  }
+}
+
+function needHighrise(): VaultSession {
+  const s = need()
+  if (!s.canUseScript('highrise')) throw new Error('Je hebt geen toegang tot Highrise.')
+  return s
+}
+
 function needOffertes(): VaultSession {
   const s = need()
   if (!s.canUseScript('offertes')) throw new Error('Je hebt geen toegang tot offertes en licenties.')
@@ -194,6 +222,12 @@ const handlers: Handlers = {
       }
       failedLogins = 0
       touch()
+      // Highrise alvast zoeken en klaarzetten, zodat het er staat als iemand het menu opent
+      const s = session
+      if (s.canUseScript('highrise'))
+        highrise.prepare(highriseHooks(s.info().name)).catch(() => {
+          // niet erg: het menu probeert het opnieuw
+        })
       return session.info()
     }),
   logout: () => lock(),
@@ -809,6 +843,53 @@ const handlers: Handlers = {
       if (fout) throw new Error(`Openen lukte niet: ${fout}`)
     }),
 
+  highriseStatus: (rescan) =>
+    wrap(async () => {
+      const s = needHighrise()
+      const st = await highrise.check(highriseHooks(s.info().name), !!rescan)
+      return { ...st, user: s.info().name }
+    }),
+  highriseSearch: (q) =>
+    wrap(() => {
+      needHighrise()
+      return highrise.search({
+        text: String(q?.text ?? '').slice(0, 200),
+        kind: ['all', 'company', 'person', 'deal', 'case'].includes(q?.kind) ? q.kind : 'all',
+        ...(q?.tag ? { tag: String(q.tag) } : {}),
+        inNotes: !!q?.inNotes,
+        sort: q?.sort === 'updated' ? 'updated' : 'name',
+        limit: Number(q?.limit) || 200
+      })
+    }),
+  highriseDetail: (id) => wrap(() => highrise.detail(String(id), needHighrise().info().name)),
+  highriseFeed: (offset, limit) =>
+    wrap(() => highrise.feed(Math.max(0, Number(offset) || 0), Math.min(200, Math.max(1, Number(limit) || 50)), needHighrise().info().name)),
+  highriseRecent: () => wrap(() => highrise.recent(needHighrise().info().name)),
+  highriseTasks: () =>
+    wrap(() => {
+      needHighrise()
+      return highrise.tasks()
+    }),
+  highriseAddNote: (contactId, body) => wrap(() => highrise.addNote(needHighrise().info().name, String(contactId), String(body ?? ''))),
+  highriseDeleteNote: (id) => wrap(() => highrise.deleteNote(needHighrise().info().name, String(id))),
+  highriseAddTask: (input) => wrap(() => highrise.addTask(needHighrise().info().name, input ?? {})),
+  highriseUpdateTask: (id, patch) => wrap(() => highrise.updateTask(needHighrise().info().name, String(id), patch ?? {})),
+  highriseDeleteTask: (id) => wrap(() => highrise.deleteTask(needHighrise().info().name, String(id))),
+  mailboxList: () => wrap(() => mailboxView(listMailboxes(mailboxFile(), needHighrise().info().name))),
+  mailboxAdd: (address) => wrap(() => mailboxView(addMailbox(mailboxFile(), needHighrise().info().name, String(address ?? '')))),
+  mailboxRemove: (address) =>
+    wrap(async () => {
+      const r = removeMailbox(mailboxFile(), needHighrise().info().name, String(address ?? ''))
+      // Uitloggen op deze pc als niemand anders hier die mailbox nog gebruikt
+      if (r.unused) await forgetMailboxSession(String(address))
+      return mailboxView(r.list)
+    }),
+  highriseBody: (contactId, activityId) =>
+    wrap(() => {
+      needHighrise()
+      return highrise.body(String(contactId), String(activityId))
+    }),
+
   getSettings: () => settingsView(),
   saveSettings: (s) =>
     wrap(() => {
@@ -851,7 +932,9 @@ function createWindow(): void {
       contextIsolation: true,
       sandbox: true,
       nodeIntegration: false,
-      spellcheck: false
+      spellcheck: false,
+      // Alleen voor de ingebouwde mailbox (Outlook op het web); zie mailbox.ts voor de beveiliging
+      webviewTag: true
     }
   })
   // Geen nieuwe vensters of navigatie naar buiten; links gaan naar de browser
@@ -875,6 +958,7 @@ app.on('second-instance', () => {
 if (!app.requestSingleInstanceLock()) {
   app.quit()
 } else {
+  guardMailboxWebviews()
   void app.whenReady().then(createWindow)
   app.on('will-quit', () => administratie.stopDemo())
   app.on('window-all-closed', async () => {

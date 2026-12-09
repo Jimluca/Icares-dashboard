@@ -7,6 +7,7 @@ import type { Colleague, ContactWay, DocItem, DocRef, DocSearchQuery, Library, M
 import type { Prijstabel } from './prijzen/types'
 import type { DocumentOpdracht, DocumentResultaat } from './prijzen/document'
 import type { Debiteur } from './wefact'
+import type { HrActivity, HrDetail, HrFeed, HrListItem, HrMailbox, HrProgress, HrQuery, HrSearchResult, HrStatus, HrTask, HrTaskInput, HrTaskPatch } from './highrise'
 import type {
   Entry,
   EntryInput,
@@ -255,6 +256,28 @@ export interface Api {
   wefactDebiteur(id: number): Promise<Result<Debiteur>>
   documentMaken(opdracht: DocumentOpdracht): Promise<Result<DocumentResultaat>>
   documentOpenen(pad: string, hoe: 'bestand' | 'map'): Promise<Result>
+
+  // highrise
+  /** Zoekt (zo nodig) de export in de SharePoint-map en zet hem klaar; rescan = nu opnieuw zoeken */
+  highriseStatus(rescan?: boolean): Promise<Result<HrStatus>>
+  highriseSearch(q: HrQuery): Promise<Result<HrSearchResult>>
+  highriseDetail(id: string): Promise<Result<HrDetail>>
+  highriseBody(contactId: string, activityId: string): Promise<Result<string>>
+  /** Laatste activiteit van iedereen, nieuwste eerst */
+  highriseFeed(offset: number, limit: number): Promise<Result<HrFeed>>
+  /** Recent bekeken door deze gebruiker (het laatst bekeken bovenaan) */
+  highriseRecent(): Promise<Result<HrListItem[]>>
+  highriseTasks(): Promise<Result<HrTask[]>>
+  highriseAddNote(contactId: string, body: string): Promise<Result<HrActivity>>
+  highriseDeleteNote(id: string): Promise<Result<void>>
+  highriseAddTask(input: HrTaskInput): Promise<Result<HrTask>>
+  highriseUpdateTask(id: string, patch: HrTaskPatch): Promise<Result<HrTask>>
+  highriseDeleteTask(id: string): Promise<Result<void>>
+  /** Mailbox (Outlook op het web, ingebouwd): gekoppelde mailboxen van deze gebruiker */
+  mailboxList(): Promise<Result<HrMailbox[]>>
+  mailboxAdd(address: string): Promise<Result<HrMailbox[]>>
+  mailboxRemove(address: string): Promise<Result<HrMailbox[]>>
+  onHighriseProgress(cb: (p: HrProgress) => void): () => void
 
   // pc
   checkRequirements(ids?: string[]): Promise<RequirementStatus[]>
