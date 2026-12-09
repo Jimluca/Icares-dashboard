@@ -3,7 +3,7 @@ import crypto from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { app, BrowserWindow, clipboard, dialog, ipcMain, nativeImage, shell } from 'electron'
+import { app, BrowserWindow, clipboard, dialog, ipcMain, nativeImage, Notification, shell } from 'electron'
 import { channel, type Api, type CopyField, type EditableEntry, type SettingsView } from '../shared/ipc'
 import { SCRIPTS } from '../shared/scripts'
 import type { Entry, EntryInput, EntrySummary, Result } from '../shared/types'
@@ -28,6 +28,22 @@ import { loadSettings, saveSettings } from './settings'
 import { openVault, readVaultFile, VaultError, writeVaultFile, type VaultSession } from './vault/vault'
 import { parseTotp, totpCode } from './vault/totp'
 import * as m365 from './m365/service'
+import { controleerBijlagen, controleerLogin, eigenMailbox, gedeeldeMailboxen, verstuur, type MailboxLogin } from './mail/combell'
+import {
+  bewaarGezien,
+  bewaarHandtekening,
+  bewaarKoppeling,
+  bewaarLaatsteVan,
+  gezienVan,
+  koppelingenVan,
+  meldingenAan,
+  verwijderKoppeling,
+  voorkeurenVan,
+  zetMeldingen
+} from './mail/voorkeuren'
+import { inboxBijlage, inboxLees, inboxLijst, testInbox, veiligeNaam } from './mail/inbox'
+import { Melder, meldingTekst, type Melding } from './mail/melder'
+import { MEDEWERKER_ADRESSEN, type MailConcept } from '../shared/mail'
 import { laadPrijzen, slaPrijzenOp } from './prijzen/opslag'
 import { maakDocument } from './documenten/service'
 import { naarPdf } from './documenten/pdf'
@@ -43,6 +59,8 @@ const here = path.dirname(fileURLToPath(import.meta.url))
 // Tests draaien met een eigen gegevensmap, zodat ze naast een geopend dashboard kunnen lopen
 // (het dashboard laat maar één exemplaar per gegevensmap toe).
 if (process.env.ICARES_USERDATA) app.setPath('userData', process.env.ICARES_USERDATA)
+// Nodig voor Windows-meldingen (de installatie maakt een snelkoppeling met dit id)
+if (process.platform === 'win32') app.setAppUserModelId(app.isPackaged ? 'nl.icares.dashboard' : process.execPath)
 const LOCK_AFTER_MS = 10 * 60 * 1000
 const CLIPBOARD_CLEAR_S = 30
 
@@ -52,6 +70,12 @@ let lockTimer: NodeJS.Timeout | null = null
 let failedLogins = 0
 let fontysLast: { file: string; settings: FontysSettings; plan: FontysPlan } | null = null
 let blockedUntil = 0
+/** Bijlagen die de gebruiker in deze sessie zelf met de bestandskiezer heeft gekozen (kleine letters). */
+const gekozenBijlagen = new Set<string>()
+/** Kijkt zolang er iemand ingelogd is of er nieuwe mail op support@ is. */
+let mailMelder: Melder | null = null
+/** Open Windows-meldingen (vasthouden, anders werkt klikken niet meer) */
+const mailMeldingen = new Set<Notification>()
 
 // ---------- sessie ----------
 function touch(): void {
@@ -66,6 +90,9 @@ function lock(): void {
   people.resetPlatformSession()
   stopHighriseLive()
   highrise.forget()
+  gekozenBijlagen.clear()
+  mailMelder?.stop() // vergrendeld: niet meer controleren (de keuze van de gebruiker)
+  mailMelder = null
   if (lockTimer) clearTimeout(lockTimer)
   win?.webContents.send('icares:locked')
 }
@@ -100,6 +127,50 @@ function stopHighriseLive(): void {
   if (hrTimer) clearInterval(hrTimer)
   if (hrFirst) clearTimeout(hrFirst)
   hrTimer = hrFirst = null
+}
+
+/** Na inloggen: support@ in de gaten houden. Eerste ronde meldt wat er sinds het vorige inloggen binnenkwam. */
+function startMailMelder(): void {
+  mailMelder?.stop()
+  const s = session
+  if (!s) return
+  const userId = s.info().userId
+  const test = mailTestMap()
+  mailMelder = new Melder({
+    boxen: () => (session === s ? gedeeldeMailboxen(s.listEntries(), ipi.ipiConfig(s).smtpEntryId) : []),
+    gezien: { lees: (a) => gezienVan(userId, a), bewaar: (a, g) => bewaarGezien(userId, a, g) },
+    controleer: test ? async (_b, vanaf) => testInbox(test).controle(vanaf) : undefined,
+    intervalMs: Number(process.env.ICARES_MAIL_POLL_MS) || 60_000,
+    melden: (m) => {
+      const melden = meldingenAan(userId)
+      win?.webContents.send('icares:mailStatus', { ...m, melden })
+      if (m.nieuw.length && melden) toonMailMelding(m)
+    }
+  })
+  mailMelder.start()
+}
+
+function toonMailMelding(m: Melding): void {
+  const { titel, tekst } = meldingTekst(m)
+  if (win && !win.isFocused()) {
+    win.flashFrame(true) // knipperen in de taakbalk tot het venster weer actief is
+    win.once('focus', () => win?.flashFrame(false))
+  }
+  const test = mailTestMap()
+  if (test) return void fs.appendFileSync(path.join(test, 'meldingen.log'), `${titel} | ${tekst.replace(/\n/g, ' | ')}\n`)
+  if (!Notification.isSupported()) return
+  const n = new Notification({ title: titel, body: tekst })
+  mailMeldingen.add(n)
+  n.on('click', () => {
+    mailMeldingen.delete(n)
+    if (!win) return
+    if (win.isMinimized()) win.restore()
+    win.show()
+    win.focus()
+    win.webContents.send('icares:mailOpenen', { mailboxId: m.mailboxId, uid: m.nieuw.length === 1 ? m.nieuw[0].uid : undefined })
+  })
+  n.on('close', () => mailMeldingen.delete(n))
+  n.show()
 }
 
 function need(): VaultSession {
@@ -207,6 +278,42 @@ function binnenSales(pad: string): string {
   return p
 }
 
+/** Testmodus voor mail: alleen met een eigen gegevensmap (tests); dan komen mails als .eml in deze map. */
+const mailTestMap = (): string | undefined => (process.env.ICARES_USERDATA && process.env.ICARES_MAIL_MAP) || undefined
+
+/** Een bijlage mag mee als de gebruiker hem zelf koos, of als hij in de sales-map staat (alleen met Offertes & licenties). */
+function magBijlage(s: VaultSession, pad: string): boolean {
+  if (gekozenBijlagen.has(pad.toLowerCase())) return true
+  if (!s.canUseScript('offertes')) return false
+  const root = path.resolve(loadSettings().salesRoot)
+  return pad.toLowerCase().startsWith(root.toLowerCase() + path.sep)
+}
+
+const GEEN_MAILBOX = 'Kies bij Van een mailbox, of koppel je eigen e-mailadres met de + naast Van.'
+
+/** Waarvoor het mailwachtwoord van een gekoppeld adres versleuteld is (zie VaultSession.sealForSelf). */
+const mailDoel = (adres: string): string => `mail:${adres}`
+
+/** De mailboxen van deze gebruiker: support@ uit de kluis en de zelf gekoppelde adressen (wachtwoord ontsleuteld). */
+function mailboxenVan(s: VaultSession): { boxen: MailboxLogin[]; onleesbaar: string[] } {
+  const boxen = gedeeldeMailboxen(s.listEntries(), ipi.ipiConfig(s).smtpEntryId)
+  const onleesbaar: string[] = []
+  for (const k of koppelingenVan(s.info().userId)) {
+    try {
+      boxen.push(eigenMailbox(k.adres, s.openForSelf(k.geheim, mailDoel(k.adres))))
+    } catch {
+      onleesbaar.push(k.adres) // bijv. na een wachtwoordreset door de super admin: opnieuw koppelen
+    }
+  }
+  return { boxen, onleesbaar }
+}
+
+function mailboxMetId(s: VaultSession, id: unknown): MailboxLogin {
+  const box = mailboxenVan(s).boxen.find((m) => m.id === String(id ?? ''))
+  if (!box) throw new Error(GEEN_MAILBOX)
+  return box
+}
+
 let clipTimer: NodeJS.Timeout | null = null
 let lastCopied = ''
 async function copyTemporarily(text: string): Promise<number> {
@@ -270,6 +377,7 @@ const handlers: Handlers = {
           // niet erg: het menu probeert het opnieuw
         })
       startHighriseLive(s)
+      startMailMelder()
       return session.info()
     }),
   logout: () => lock(),
@@ -843,6 +951,125 @@ const handlers: Handlers = {
       if (way !== 'mail' && way !== 'call' && way !== 'chat') throw new Error('Onbekende manier van contact.')
       return m365.contact(String(id), way)
     }),
+
+  // mail (Combell: support@ uit de kluis en zelf gekoppelde adressen)
+  mailboxen: () =>
+    wrap(() => {
+      const s = need()
+      const { userId, name } = s.info()
+      const v = voorkeurenVan(userId)
+      const { boxen, onleesbaar } = mailboxenVan(s)
+      const gekoppeld = new Set(boxen.filter((b) => b.soort === 'eigen').map((b) => b.adres))
+      return {
+        mailboxen: boxen.map(({ id, adres, titel, soort }) => ({ id, adres, titel, soort })),
+        koppelbaar: MEDEWERKER_ADRESSEN.filter((a) => !gekoppeld.has(a)),
+        opnieuwKoppelen: onleesbaar,
+        laatsteVan: v.laatsteVan,
+        handtekeningen: v.handtekeningen,
+        naam: name
+      }
+    }),
+  mailKoppelen: (adres, wachtwoord) =>
+    wrap(async () => {
+      const s = need()
+      const a = String(adres ?? '').trim().toLowerCase()
+      if (!MEDEWERKER_ADRESSEN.includes(a)) throw new Error('Kies een van de e-mailadressen uit de lijst.')
+      const pass = String(wachtwoord ?? '')
+      if (!pass.trim()) throw new Error('Vul het wachtwoord van de mailbox in.')
+      const box = eigenMailbox(a, pass)
+      if (!mailTestMap()) await controleerLogin(box) // eerst kijken of inloggen lukt
+      const { userId, name } = s.info()
+      bewaarKoppeling(userId, a, s.sealForSelf(pass, mailDoel(a)))
+      bewaarLaatsteVan(userId, box.id)
+      audit(name, 'mailadres gekoppeld', 0, a)
+      return { id: box.id, adres: box.adres, titel: box.titel, soort: box.soort }
+    }),
+  mailOntkoppelen: (adres) =>
+    wrap(() => {
+      const s = need()
+      const a = String(adres ?? '').trim().toLowerCase()
+      const { userId, name } = s.info()
+      verwijderKoppeling(userId, a)
+      audit(name, 'mailadres ontkoppeld', 0, a)
+    }),
+  mailHandtekening: (adres, tekst) =>
+    wrap(() => {
+      const s = need()
+      const a = String(adres ?? '').trim().toLowerCase()
+      if (!mailboxenVan(s).boxen.some((m) => m.adres === a)) throw new Error('Onbekende mailbox.')
+      bewaarHandtekening(s.info().userId, a, String(tekst ?? ''))
+    }),
+  mailBijlageKiezen: () =>
+    wrap(async () => {
+      need()
+      const r = await dialog.showOpenDialog(win!, { title: 'Bijlagen kiezen', properties: ['openFile', 'multiSelections'] })
+      if (r.canceled) return []
+      return r.filePaths.map((p) => {
+        const pad = path.resolve(p)
+        gekozenBijlagen.add(pad.toLowerCase())
+        return { pad, naam: path.basename(pad), aan: true, grootte: fs.statSync(pad).size }
+      })
+    }),
+  mailVersturen: (concept) =>
+    wrap(async () => {
+      const s = need()
+      const c = (concept ?? {}) as MailConcept
+      const box = mailboxMetId(s, c.van)
+      const bijlagen = controleerBijlagen(Array.isArray(c.bijlagen) ? c.bijlagen.map(String) : [], (p) => magBijlage(s, p))
+      const { userId, name } = s.info()
+      const r = await verstuur(box, name, c, bijlagen, { testMap: mailTestMap() })
+      bewaarLaatsteVan(userId, box.id)
+      audit(name, 'mail verstuurd', 0, `van ${box.adres} aan ${r.ontvangers.join(', ')}: ${String(c.onderwerp ?? '').trim()}${bijlagen.length ? ` [${bijlagen.map((b) => b.naam).join(', ')}]` : ''}`)
+      return r
+    }),
+  mailInbox: (mailboxId, overslaan) =>
+    wrap(async () => {
+      const box = mailboxMetId(need(), mailboxId)
+      const t = mailTestMap()
+      return t ? testInbox(t).lijst() : inboxLijst(box, Math.max(0, Math.floor(Number(overslaan) || 0)))
+    }),
+  mailLezen: (mailboxId, uid) =>
+    wrap(async () => {
+      const box = mailboxMetId(need(), mailboxId)
+      const t = mailTestMap()
+      return t ? testInbox(t).lees(Number(uid)) : inboxLees(box, Number(uid))
+    }),
+  mailBijlageOpslaan: (mailboxId, uid, deel) =>
+    wrap(async () => {
+      const box = mailboxMetId(need(), mailboxId)
+      const t = mailTestMap()
+      const b = t ? testInbox(t).bijlage(Number(uid), String(deel)) : await inboxBijlage(box, Number(uid), String(deel))
+      const r = await dialog.showSaveDialog(win!, { title: 'Bijlage opslaan', defaultPath: path.join(app.getPath('downloads'), veiligeNaam(b.naam)) })
+      if (r.canceled || !r.filePath) return null
+      fs.writeFileSync(r.filePath, b.data)
+      return r.filePath
+    }),
+  mailMeldingen: (aan) =>
+    wrap(() => {
+      const id = need().info().userId
+      if (typeof aan === 'boolean') zetMeldingen(id, aan)
+      return meldingenAan(id)
+    }),
+  mailBijlagenDoorsturen: (mailboxId, uid) =>
+    wrap(async () => {
+      const box = mailboxMetId(need(), mailboxId)
+      const t = mailTestMap()
+      const inhoud = t ? testInbox(t).lees(Number(uid)) : await inboxLees(box, Number(uid))
+      if (!inhoud.bijlagen.length) return []
+      // In een eigen tijdelijke map; deze bestanden mogen daarna als bijlage mee (zoals zelf gekozen bestanden)
+      const map = fs.mkdtempSync(path.join(app.getPath('temp'), 'icares-doorsturen-'))
+      const uit = []
+      for (const x of inhoud.bijlagen) {
+        const b = t ? testInbox(t).bijlage(Number(uid), x.deel) : await inboxBijlage(box, Number(uid), x.deel)
+        let pad = path.join(map, veiligeNaam(b.naam))
+        for (let i = 2; fs.existsSync(pad); i++) pad = path.join(map, `${i}-${veiligeNaam(b.naam)}`)
+        fs.writeFileSync(pad, b.data)
+        gekozenBijlagen.add(path.resolve(pad).toLowerCase())
+        uit.push({ pad: path.resolve(pad), naam: b.naam, aan: true, grootte: b.data.length })
+      }
+      return uit
+    }),
+
 
   prijzenLaden: () =>
     wrap(() => {

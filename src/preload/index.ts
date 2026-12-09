@@ -18,6 +18,8 @@ const METHODS: (keyof Api)[] = [
   'm365Status', 'm365Configure', 'm365Connect', 'm365Disconnect', 'm365Libraries', 'm365AddLibrary', 'm365RemoveLibrary',
   'docsLibraries', 'docsSearch', 'docsList', 'docsRecent', 'docsChanged', 'docsPinned', 'docsPin', 'docsUnpin', 'docsOpen', 'docsOpenFolder',
   'colleaguesList', 'colleaguePhoto', 'colleagueContact',
+  'mailboxen', 'mailKoppelen', 'mailOntkoppelen', 'mailHandtekening', 'mailBijlageKiezen', 'mailVersturen',
+  'mailInbox', 'mailLezen', 'mailBijlageOpslaan', 'mailBijlagenDoorsturen', 'mailMeldingen',
   'prijzenLaden', 'prijzenOpslaan', 'wefactSleutelGroep', 'wefactDebiteuren', 'wefactDebiteur', 'documentMaken', 'documentOpenen',
   'highriseStatus', 'highriseSearch', 'highriseDetail', 'highriseBody', 'highriseFeed', 'highriseRecent', 'highriseTasks',
   'highriseAddNote', 'highriseDeleteNote', 'highriseAddTask', 'highriseUpdateTask', 'highriseDeleteTask',
@@ -32,6 +34,17 @@ api.onLocked = (cb: () => void) => {
   const listener = (): void => cb()
   ipcRenderer.on('icares:locked', listener)
   return () => ipcRenderer.removeListener('icares:locked', listener)
+}
+
+api.onMailStatus = (cb: (s: unknown) => void) => {
+  const listener = (_e: unknown, s: unknown): void => cb(s)
+  ipcRenderer.on('icares:mailStatus', listener)
+  return () => ipcRenderer.removeListener('icares:mailStatus', listener)
+}
+api.onMailOpenen = (cb: (o: unknown) => void) => {
+  const listener = (_e: unknown, o: unknown): void => cb(o)
+  ipcRenderer.on('icares:mailOpenen', listener)
+  return () => ipcRenderer.removeListener('icares:mailOpenen', listener)
 }
 
 api.onTunnel = (cb: (s: unknown) => void) => {

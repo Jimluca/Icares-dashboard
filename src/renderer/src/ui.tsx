@@ -49,7 +49,8 @@ export function useAction(): <T>(fn: () => Promise<T>, okText?: string) => Promi
 }
 
 // ---------- modal ----------
-export function Modal({ title, onClose, children, wide }: { title: string; onClose: () => void; children: ReactNode; wide?: boolean }) {
+/** `acties`: knoppen in de titelbalk (blijven altijd zichtbaar, ook als de inhoud scrolt). */
+export function Modal({ title, onClose, children, wide, acties }: { title: string; onClose: () => void; children: ReactNode; wide?: boolean; acties?: ReactNode }) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent): void => {
       if (e.key === 'Escape') onClose()
@@ -62,6 +63,7 @@ export function Modal({ title, onClose, children, wide }: { title: string; onClo
       <div className={`modal ${wide ? 'modal-wide' : ''}`} role="dialog" aria-modal="true" aria-label={title}>
         <div className="modal-head">
           <h2>{title}</h2>
+          {acties && <div className="modal-acties">{acties}</div>}
           <button className="icon-btn" onClick={onClose} aria-label="Sluiten">
             ×
           </button>

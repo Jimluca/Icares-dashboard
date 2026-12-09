@@ -4,6 +4,7 @@ import type { DeleteOutcome, OrgPerson, OrgSearchHit } from './people'
 import type { FontysPlan, FontysResult, FontysSettings } from './fontys'
 import type { ScriptDef } from './scripts'
 import type { Colleague, ContactWay, DocItem, DocRef, DocSearchQuery, Library, M365Status } from './m365'
+import type { InboxView, MailBijlage, Mailbox, MailboxenView, MailConcept, MailInhoud, MailStatus, MailUitkomst } from './mail'
 import type { Prijstabel } from './prijzen/types'
 import type { DocumentOpdracht, DocumentResultaat } from './prijzen/document'
 import type { Debiteur } from './wefact'
@@ -126,6 +127,10 @@ export interface Api {
   changeOwnPassword(current: string, next: string): Promise<Result>
   activity(): void
   onLocked(cb: () => void): () => void
+  /** Na elke controle van support@: teller ongelezen en eventuele nieuwe mails. */
+  onMailStatus(cb: (s: MailStatus) => void): () => void
+  /** Klik op een Windows-melding: open deze mail (of alleen de inbox) op de pagina Mail. */
+  onMailOpenen(cb: (o: { mailboxId: string; uid?: number }) => void): () => void
 
   // kluis
   listEntries(): Promise<Result<EntrySummary[]>>
@@ -245,6 +250,27 @@ export interface Api {
   colleaguesList(): Promise<Result<Colleague[]>>
   colleaguePhoto(id: string): Promise<Result<string | null>>
   colleagueContact(id: string, way: ContactWay): Promise<Result>
+
+  // mail (Combell: support@ uit de kluis en zelf gekoppelde adressen)
+  /** De mailboxen van deze gebruiker, plus laatst gekozen mailbox en handtekeningen op deze pc. */
+  mailboxen(): Promise<Result<MailboxenView>>
+  /** Eigen adres koppelen (de +): eerst inloggen testen, dan het wachtwoord versleuteld voor deze gebruiker bewaren. */
+  mailKoppelen(adres: string, wachtwoord: string): Promise<Result<Mailbox>>
+  mailOntkoppelen(adres: string): Promise<Result>
+  mailHandtekening(adres: string, tekst: string): Promise<Result>
+  /** Bestandskiezer van Windows; alleen zo gekozen bestanden (of bestanden in de sales-map) mogen als bijlage mee. */
+  mailBijlageKiezen(): Promise<Result<MailBijlage[]>>
+  mailVersturen(concept: MailConcept): Promise<Result<MailUitkomst>>
+  /** Inbox van een mailbox: de nieuwste 50 mails na de eerste `overslaan`. */
+  mailInbox(mailboxId: string, overslaan?: number): Promise<Result<InboxView>>
+  /** Een mail openen (wordt als gelezen gemarkeerd). */
+  mailLezen(mailboxId: string, uid: number): Promise<Result<MailInhoud>>
+  /** Een bijlage opslaan via "Opslaan als"; null als de gebruiker annuleert. */
+  mailBijlageOpslaan(mailboxId: string, uid: number, deel: string): Promise<Result<string | null>>
+  /** De bijlagen van een mail klaarzetten om door te sturen. */
+  mailBijlagenDoorsturen(mailboxId: string, uid: number): Promise<Result<MailBijlage[]>>
+  /** Meldingen bij nieuwe mail op support@: zonder argument opvragen, met argument aan- of uitzetten. */
+  mailMeldingen(aan?: boolean): Promise<Result<boolean>>
 
   // offertes en licenties: prijzen
   prijzenLaden(): Promise<Result<PrijzenView>>

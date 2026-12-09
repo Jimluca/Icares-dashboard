@@ -203,6 +203,47 @@ textarea { resize: vertical; }
 .toast { background: var(--ink); color: #fff; padding: 10px 14px; border-radius: 8px; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.2); max-width: 420px; }
 .toast-error { background: var(--danger); }
 
+/* ---------- mail ---------- */
+.mail-venster { display: flex; flex-direction: column; gap: 10px; }
+.mail-venster textarea { min-height: 200px; line-height: 1.45; }
+.mail-venster .mail-paneel textarea { min-height: 90px; }
+.mail-links { align-self: flex-start; }
+.mail-links-rij { display: flex; gap: 16px; flex-wrap: wrap; }
+.mail-paneel { border: 1px dashed var(--line); border-radius: 8px; padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; }
+.mail-bijlagen { display: flex; flex-direction: column; gap: 2px; }
+.mail-bijlagen .check { word-break: break-all; }
+.modal-acties { display: flex; gap: 8px; align-items: center; margin-left: auto; margin-right: 12px; }
+.mail-citaat { display: flex; flex-direction: column; gap: 4px; }
+.mail-citaat pre { margin: 0; max-height: 180px; overflow: auto; white-space: pre-wrap; font-family: inherit; font-size: 12.5px; color: var(--muted); border-left: 3px solid var(--line); padding: 4px 10px; }
+/* pagina Mail: inbox links, geopende mail rechts */
+.mail-pagina { display: flex; flex-direction: column; gap: 12px; overflow: hidden; }
+.mail-pagina .pane-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.mail-pagina .pane-head select { min-width: 220px; }
+.mail-kolommen { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(260px, 360px) 1fr; gap: 14px; }
+.mail-lijst { overflow: auto; background: #fff; border: 1px solid var(--line); border-radius: var(--radius); display: flex; flex-direction: column; }
+.mail-lijst-kop { padding: 10px 12px; border-bottom: 1px solid var(--line); position: sticky; top: 0; background: #fff; }
+.mail-leeg { padding: 12px; margin: 0; }
+.mail-item { display: flex; flex-direction: column; gap: 3px; width: 100%; text-align: left; padding: 9px 12px; border: 0; border-bottom: 1px solid var(--line); background: #fff; cursor: pointer; border-left: 3px solid transparent; }
+.mail-item:hover { background: #faf9ff; }
+.mail-item.actief { background: var(--primary-soft); }
+.mail-item.ongelezen { border-left-color: var(--primary); }
+.mail-item.ongelezen .mail-van, .mail-item.ongelezen .mail-onderwerp { font-weight: 700; }
+.mail-item-rij { display: flex; justify-content: space-between; gap: 8px; }
+.mail-van, .mail-onderwerp { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mail-onderwerp { font-size: 13px; color: var(--ink-2); display: flex; align-items: center; gap: 4px; }
+.mail-onderwerp .ico { width: 13px; height: 13px; flex: none; }
+.mail-meer { margin: 10px; align-self: center; }
+.mail-lees { min-height: 0; display: flex; flex-direction: column; background: #fff; border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; }
+.mail-lees > .empty { margin: auto; }
+.mail-lees-kop { padding: 14px 16px 12px; border-bottom: 1px solid var(--line); display: flex; flex-direction: column; gap: 5px; }
+.mail-lees-kop h2 { margin: 0 0 2px; font-size: 17px; }
+.mail-acties { margin-top: 6px; flex-wrap: wrap; }
+.mail-ontvangen-bijlagen { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
+.mail-html { flex: 1; width: 100%; border: 0; background: #fff; }
+.mail-tekst { flex: 1; overflow: auto; margin: 0; padding: 16px; white-space: pre-wrap; overflow-wrap: anywhere; font-family: inherit; font-size: 14px; }
+.mail-meldingen { white-space: nowrap; margin-right: 6px; }
+.nav-teller { margin-left: auto; background: #ffb81c; color: #0d0e24; border-radius: 999px; font-size: 11.5px; font-weight: 700; line-height: 1; padding: 4px 7px; min-width: 22px; text-align: center; }
+
 /* ---------- data en tunnel ---------- */
 .tunnel.busy .dot { background: var(--sun); }
 .tunnel-text { display: flex; flex-direction: column; gap: 2px; }
