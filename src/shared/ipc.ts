@@ -8,7 +8,7 @@ import type { InboxView, MailBijlage, Mailbox, MailboxenView, MailConcept, MailI
 import type { Prijstabel } from './prijzen/types'
 import type { DocumentOpdracht, DocumentResultaat } from './prijzen/document'
 import type { Debiteur } from './wefact'
-import type { HrActivity, HrDetail, HrFeed, HrListItem, HrMailbox, HrProgress, HrQuery, HrSearchResult, HrStatus, HrTask, HrTaskInput, HrTaskPatch } from './highrise'
+import type { HrActivity, HrContact, HrContactInput, HrContactPatch, HrDetail, HrFeed, HrFiles, HrHome, HrListItem, HrMailTaak, HrProgress, HrQuery, HrSearchResult, HrStatus, HrTask, HrTaskInput, HrTaskPatch, HrTodo } from './highrise'
 import type {
   Entry,
   EntryInput,
@@ -299,15 +299,41 @@ export interface Api {
   highriseAddTask(input: HrTaskInput): Promise<Result<HrTask>>
   highriseUpdateTask(id: string, patch: HrTaskPatch): Promise<Result<HrTask>>
   highriseDeleteTask(id: string): Promise<Result<void>>
-  /** Mailbox (Outlook op het web, ingebouwd): gekoppelde mailboxen van deze gebruiker */
-  mailboxList(): Promise<Result<HrMailbox[]>>
-  mailboxAdd(address: string): Promise<Result<HrMailbox[]>>
-  mailboxRemove(address: string): Promise<Result<HrMailbox[]>>
+  /** CRM Icares: nieuw contact of nieuwe organisatie (eventueel meteen met een nieuwe organisatie erbij) */
+  highriseCreateContact(input: HrContactInput): Promise<Result<HrListItem>>
+  /** Contactgegevens, naam, functie, organisatie, tags of achtergrond aanpassen (ook van contacten uit Highrise) */
+  highriseUpdateContact(id: string, patch: HrContactPatch): Promise<Result<HrContact>>
+  /** Alleen wat in CRM Icares gemaakt is */
+  highriseDeleteContact(id: string): Promise<Result<void>>
+  /** Bestanden bij een contact (bij een organisatie ook die van haar personen): bijlagen van verstuurde mails en uit Highrise */
+  highriseFiles(id: string): Promise<Result<HrFiles>>
+  /** Een bestand openen ("crm:…" uit de SharePoint-map, "hr:…" downloaden uit Highrise) */
+  highriseOpenFile(ref: string, name: string): Promise<Result>
   onHighriseProgress(cb: (p: HrProgress) => void): () => void
   /** Nu bijwerken via de Highrise-API (gebeurt ook vanzelf elke paar minuten); geeft de nieuwe status */
   highriseSyncNow(): Promise<Result<HrStatus>>
   /** Er kwam iets binnen via de Highrise-API (of het bijwerken begon/stopte) */
   onHighriseUpdated(cb: (changed: boolean) => void): () => void
+
+  // homescreen
+  /** Welkom, jouw taken, de support-mail en je to-do-lijst (telt niet als activiteit: het scherm vraagt dit regelmatig) */
+  homeOverview(): Promise<Result<HrHome>>
+  /** Een punt op je to-do-lijst, voor een dag (YYYY-MM-DD; standaard vandaag) */
+  todoAdd(text: string, day?: string): Promise<Result<HrTodo>>
+  /** Wie je bent in de takenlijst (als dat niet uit je naam blijkt); '' = weer uit je naam afleiden */
+  homeNaam(naam: string): Promise<Result<void>>
+  /** "Toewijzen aan" bij een mail: de taak bij die mail maken en aan iemand geven ('' = nog niemand) */
+  mailTaak(mailboxId: string, kop: { uid: number; van: string; vanAdres: string; onderwerp: string; datum: string }, assignee: string): Promise<Result<HrTask>>
+  /** Hoe ver de mails in de lijst zijn (alleen mails met een taak) */
+  mailTaken(mailboxId: string, koppen: { uid: number; datum: string; onderwerp: string }[]): Promise<Result<Record<number, HrMailTaak>>>
+  /** Melding: er is een nieuwe taak voor jou */
+  onTaakMelding(cb: (m: { titel: string; tekst: string }) => void): () => void
+  /** Op een melding geklikt: naar Home */
+  onNaarHome(cb: () => void): () => void
+  todoUpdate(id: string, patch: { done?: boolean; text?: string }): Promise<Result<void>>
+  todoDelete(id: string): Promise<Result<void>>
+  /** Er is een taak bijgekomen (bijv. uit de support-mail) */
+  onHome(cb: () => void): () => void
 
   // pc
   checkRequirements(ids?: string[]): Promise<RequirementStatus[]>

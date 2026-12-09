@@ -26,6 +26,8 @@ interface Voorkeuren {
   gezien: Record<string, Record<string, { uidValidity: string; uid: number }>>
   /** userId → meldingen bij nieuwe mail aan (standaard aan) */
   meldingen: Record<string, boolean>
+  /** userId → mailboxadres → tot waar de map Verzonden al in CRM Icares staat */
+  verzonden: Record<string, Record<string, { uidValidity: string; uid: number }>>
 }
 
 export const voorkeurenPad = (): string => path.join(path.dirname(settingsPath()), 'mail.json')
@@ -38,10 +40,11 @@ function lees(bestand: string): Voorkeuren {
       handtekeningen: { ...(v.handtekeningen ?? {}) },
       koppelingen: { ...(v.koppelingen ?? {}) },
       gezien: { ...(v.gezien ?? {}) },
-      meldingen: { ...(v.meldingen ?? {}) }
+      meldingen: { ...(v.meldingen ?? {}) },
+      verzonden: { ...(v.verzonden ?? {}) }
     }
   } catch {
-    return { laatsteVan: {}, handtekeningen: {}, koppelingen: {}, gezien: {}, meldingen: {} }
+    return { laatsteVan: {}, handtekeningen: {}, koppelingen: {}, gezien: {}, meldingen: {}, verzonden: {} }
   }
 }
 
@@ -112,5 +115,16 @@ export function verwijderKoppeling(userId: string, adres: string, bestand = voor
   const v = lees(bestand)
   const a = adres.trim().toLowerCase()
   v.koppelingen[userId] = (v.koppelingen[userId] ?? []).filter((k) => k.adres !== a)
+  schrijf(bestand, v)
+}
+
+/** Tot waar de map Verzonden van deze mailbox al in CRM Icares staat (voor deze gebruiker op deze pc) */
+export function verzondenVan(userId: string, adres: string, bestand = voorkeurenPad()): { uidValidity: string; uid: number } | undefined {
+  return lees(bestand).verzonden[userId]?.[adres]
+}
+
+export function bewaarVerzonden(userId: string, adres: string, stand: { uidValidity: string; uid: number }, bestand = voorkeurenPad()): void {
+  const v = lees(bestand)
+  v.verzonden[userId] = { ...(v.verzonden[userId] ?? {}), [adres]: stand }
   schrijf(bestand, v)
 }

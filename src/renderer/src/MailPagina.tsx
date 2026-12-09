@@ -10,13 +10,18 @@ import {
   type MailInhoud,
   type MailInhoudBijlage,
   type MailKop,
-  type MailVerzoek
+  type MailVerzoek,
+  MAIL_MENU,
+  GEDEELDE_ADRESSEN
 } from '../../shared/mail'
 import { api, unwrap } from './api'
+import { HR_STAFF, type HrMailTaak } from '../../shared/highrise'
+import { HOME_GEWIJZIGD } from './Home'
 import { MAILBOXEN_GEWIJZIGD, useMail } from './mail'
 import { Empty, Icon, useAction, useToast } from './ui'
 
-const VERVERS_MS = 2 * 60 * 1000
+/** Zo vaak de inbox opnieuw ophalen (nieuwe mail komt er ook meteen bij via de melding) */
+const VERVERS_MS = 30 * 1000
 
 /** In de lijst: vandaag de tijd, anders de datum. */
 function datumLijst(iso: string): string {
@@ -43,12 +48,20 @@ function veiligeHtml(html: string): string {
 }
 
 /**
- * Menu-item Mail met het aantal ongelezen mails op support@, en een melding in het dashboard bij nieuwe mail.
- * Een klik op een Windows-melding komt hier ook binnen (`openen` met de mailbox en de mail).
+ * Het kopje Mails in het menu: per naam de mailbox (Jim, Hans, Karin, Jordy, Enzo, Support, Facturen), met het aantal
+ * ongelezen mails. Een naam met + is nog niet gekoppeld: klikken opent het koppelen. Een klik op een Windows-melding
+ * komt hier ook binnen (`openen` met de mailbox en de mail).
  */
-export function MailMenuKnop({ actief, openen }: { actief: boolean; openen: (v?: MailVerzoek) => void }) {
+export function MailMenu({ actief, openen }: { actief?: string; openen: (v: MailVerzoek) => void }) {
   const toast = useToast()
   const [ongelezen, setOngelezen] = useState<Record<string, number>>({})
+  const [gekoppeld, setGekoppeld] = useState<Set<string> | null>(null)
+  const laad = useCallback(() => void api.mailboxen().then((r) => r.ok && setGekoppeld(new Set(r.value.mailboxen.map((m) => m.adres)))), [])
+  useEffect(() => {
+    laad()
+    window.addEventListener(MAILBOXEN_GEWIJZIGD, laad)
+    return () => window.removeEventListener(MAILBOXEN_GEWIJZIGD, laad)
+  }, [laad])
   useEffect(
     () =>
       api.onMailStatus((s) => {
@@ -60,17 +73,78 @@ export function MailMenuKnop({ actief, openen }: { actief: boolean; openen: (v?:
     [toast]
   )
   useEffect(() => api.onMailOpenen((o) => openen({ mailboxId: o.mailboxId, uid: o.uid, nr: Date.now() })), [openen])
-  const totaal = Object.values(ongelezen).reduce((a, b) => a + b, 0)
   return (
-    <button className={`nav-item ${actief ? 'active' : ''}`} onClick={() => openen()}>
-      <Icon name="mail" />
-      Mail
-      {totaal > 0 && (
-        <span className="nav-teller" title={`${totaal} ongelezen op ${Object.keys(ongelezen).join(', ')}`}>
-          {totaal}
-        </span>
+    <div className="nav-section" aria-label="Mails">
+      <div className="nav-head">Mails</div>
+      {MAIL_MENU.map((m) => {
+        const los = gekoppeld !== null && !gekoppeld.has(m.adres)
+        const n = ongelezen[m.adres] ?? 0
+        return (
+          <button
+            key={m.adres}
+            className={`nav-item nav-sub ${actief === m.adres ? 'active' : ''}`}
+            onClick={() => openen({ adres: m.adres, nr: Date.now() })}
+            title={los ? `${m.adres} koppelen` : m.adres}
+          >
+            <Icon name="mail" />
+            {m.naam}
+            {n > 0 ? (
+              <span className="nav-teller" title={`${n} ongelezen`}>
+                {n}
+              </span>
+            ) : (
+              los && (
+                <span className="nav-plus" aria-label="nog niet gekoppeld">
+                  +
+                </span>
+              )
+            )}
+          </button>
+        )
+      })}
+    </div>
+  )
+}
+
+/** Een mailbox uit het menu koppelen: het wachtwoord van die mailbox, alleen voor jou en versleuteld bewaard. */
+function KoppelKaart({ adres, onGekoppeld }: { adres: string; onGekoppeld: (id: string) => void }) {
+  const act = useAction()
+  const [wachtwoord, setWachtwoord] = useState('')
+  const [bezig, setBezig] = useState(false)
+  const naam = MAIL_MENU.find((m) => m.adres === adres)?.naam ?? adres
+  const gedeeld = GEDEELDE_ADRESSEN.includes(adres)
+  const koppel = async (e: React.FormEvent): Promise<void> => {
+    e.preventDefault()
+    setBezig(true)
+    const m = await act(() => unwrap(api.mailKoppelen(adres, wachtwoord)), `${adres} is gekoppeld`)
+    setBezig(false)
+    if (!m) return
+    setWachtwoord('')
+    window.dispatchEvent(new Event(MAILBOXEN_GEWIJZIGD))
+    onGekoppeld(m.id)
+  }
+  return (
+    <form className="card stack mail-koppel" onSubmit={(e) => void koppel(e)}>
+      <p className="lead">Mail van {naam} koppelen</p>
+      <p>
+        Vul het wachtwoord van <strong>{adres}</strong> in (het wachtwoord van de mailbox bij Combell). Het dashboard controleert eerst of inloggen lukt en
+        bewaart het daarna versleuteld, alleen voor jou en alleen op deze pc.
+      </p>
+      {gedeeld && (
+        <p className="muted small">
+          Voor iedereen tegelijk kan de super admin {adres} ook in de kluis zetten (gebruikersnaam = het adres); dan hoeft niemand hem zelf te koppelen.
+        </p>
       )}
-    </button>
+      <label className="field">
+        <span>Wachtwoord van {adres}</span>
+        <input type="password" value={wachtwoord} onChange={(e) => setWachtwoord(e.target.value)} autoFocus autoComplete="off" />
+      </label>
+      <div>
+        <button className="btn btn-primary" disabled={bezig || !wachtwoord}>
+          {bezig ? 'Inloggen controleren…' : 'Koppelen'}
+        </button>
+      </div>
+    </form>
   )
 }
 
@@ -90,6 +164,10 @@ export function MailPagina({ verzoek }: { verzoek?: MailVerzoek }) {
   const [open, setOpen] = useState<MailInhoud | null>(null)
   const [openUid, setOpenUid] = useState<number | null>(null)
   const [leesBezig, setLeesBezig] = useState(false)
+  /** Uit het menu gekozen maar nog niet gekoppeld: eerst koppelen */
+  const [koppelAdres, setKoppelAdres] = useState('')
+  /** Bij support@ en facturen@: per mail de taak (voor wie, klaar) */
+  const [taken, setTaken] = useState<Record<number, HrMailTaak>>({})
 
   /** Mailboxen (opnieuw) ophalen; de gekozen mailbox blijft staan zolang hij er nog is. */
   const laadBoxen = useCallback(async (): Promise<void> => {
@@ -147,11 +225,18 @@ export function MailPagina({ verzoek }: { verzoek?: MailVerzoek }) {
 
   // Geopend via een melding: naar die mailbox, en de mail openen zodra hij in de lijst staat
   useEffect(() => {
-    if (!verzoek) return
+    if (!verzoek || !boxen) return
     teOpenen.current = verzoek.uid ?? null
-    if (verzoek.mailboxId === huidigeBox.current) void verversen(verzoek.mailboxId, true)
-    else setBoxId(verzoek.mailboxId)
-  }, [verzoek?.nr])
+    // Uit het menu Mails: de mailbox met dat adres, of koppelen als die er nog niet is
+    const id = verzoek.mailboxId ?? boxen.mailboxen.find((m) => m.adres === verzoek.adres)?.id
+    if (!id) {
+      setKoppelAdres(verzoek.adres ?? '')
+      return
+    }
+    setKoppelAdres('')
+    if (id === huidigeBox.current) void verversen(id, true)
+    else setBoxId(id)
+  }, [verzoek?.nr, !!boxen])
 
   useEffect(() => {
     const uid = teOpenen.current
@@ -202,6 +287,32 @@ export function MailPagina({ verzoek }: { verzoek?: MailVerzoek }) {
   }
 
   const box = boxen?.mailboxen.find((m) => m.id === boxId)
+  const gedeeld = box?.soort === 'gedeeld'
+
+  // Hoe ver elke mail is (taak voor wie, klaar): bij het laden en als er op Home iets verandert
+  const laadTaken = useCallback(() => {
+    if (!gedeeld || !inbox?.koppen.length) return setTaken({})
+    void api.mailTaken(boxId, inbox.koppen.map((k) => ({ uid: k.uid, datum: k.datum, onderwerp: k.onderwerp }))).then((r) => r.ok && setTaken(r.value))
+  }, [gedeeld, inbox, boxId])
+  useEffect(() => {
+    laadTaken()
+    window.addEventListener(HOME_GEWIJZIGD, laadTaken)
+    const off = api.onHome(laadTaken)
+    return () => {
+      window.removeEventListener(HOME_GEWIJZIGD, laadTaken)
+      off()
+    }
+  }, [laadTaken])
+
+  const toewijzen = async (assignee: string): Promise<void> => {
+    if (!open) return
+    const kop = { uid: open.uid, van: open.van, vanAdres: open.vanAdres, onderwerp: open.onderwerp, datum: open.datum }
+    const t = await act(() => unwrap(api.mailTaak(boxId, kop, assignee)), assignee ? `Taak voor ${assignee}; staat op Home.` : 'Taak staat op Home, nog voor niemand.')
+    if (!t) return
+    setTaken((x) => ({ ...x, [open.uid]: { id: t.id, assignee: t.assignee, done: !!t.doneAt } }))
+    window.dispatchEvent(new Event(HOME_GEWIJZIGD))
+  }
+  const openTaak = open ? taken[open.uid] : undefined
 
   return (
     <div className="page mail-pagina">
@@ -231,12 +342,21 @@ export function MailPagina({ verzoek }: { verzoek?: MailVerzoek }) {
         </div>
       </header>
 
-      {boxen && boxen.mailboxen.length === 0 && (
+      {koppelAdres && (
+        <KoppelKaart
+          adres={koppelAdres}
+          onGekoppeld={(id) => {
+            setKoppelAdres('')
+            void laadBoxen().then(() => setBoxId(id))
+          }}
+        />
+      )}
+      {!koppelAdres && boxen && boxen.mailboxen.length === 0 && (
         <div className="notice notice-warn">Er staat nog geen mailbox klaar. Klik op Nieuwe mail en koppel je eigen e-mailadres met de + naast Van; daarna staat je inbox hier.</div>
       )}
       {fout && <div className="notice notice-warn">{fout}</div>}
 
-      {boxId && (
+      {boxId && !koppelAdres && (
         <div className="mail-kolommen">
           <section className="mail-lijst" aria-label="Inbox">
             <div className="mail-lijst-kop muted small">
@@ -255,6 +375,11 @@ export function MailPagina({ verzoek }: { verzoek?: MailVerzoek }) {
                   {k.bijlagen && <Icon name="doc" />}
                   {k.onderwerp}
                 </span>
+                {taken[k.uid] && (
+                  <span className={`mail-taak ${taken[k.uid].done ? 'klaar' : ''}`}>
+                    {taken[k.uid].done ? 'Klaar' : taken[k.uid].assignee ? `Taak: ${taken[k.uid].assignee}` : 'Taak: nog niemand'}
+                  </span>
+                )}
               </button>
             ))}
             {inbox && inbox.koppen.length < inbox.totaal && (
@@ -290,6 +415,28 @@ export function MailPagina({ verzoek }: { verzoek?: MailVerzoek }) {
                     <button className="btn btn-sm" onClick={() => void reageren('doorsturen')}>
                       Doorsturen
                     </button>
+                    {gedeeld && (
+                      <select
+                        className="mail-toewijzen"
+                        value={openTaak ? openTaak.assignee : '-'}
+                        onChange={(e) => void toewijzen(e.target.value)}
+                        aria-label="Toewijzen aan"
+                        title="Maakt een taak van deze mail (op Home) en geeft hem aan iemand"
+                      >
+                        {!openTaak && (
+                          <option value="-" disabled>
+                            Toewijzen aan…
+                          </option>
+                        )}
+                        <option value="">{openTaak ? 'Nog niemand' : 'Taak, nog voor niemand'}</option>
+                        {HR_STAFF.map((s) => (
+                          <option key={s} value={s}>
+                            {openTaak ? s : `Toewijzen aan ${s}`}
+                          </option>
+                        ))}
+                      </select>
+                    )}
+                    {openTaak?.done && <span className="mail-taak klaar">Klaar</span>}
                   </div>
                   {open.bijlagen.length > 0 && (
                     <div className="mail-ontvangen-bijlagen">

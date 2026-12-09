@@ -16,7 +16,7 @@ describe('mailboxen', () => {
     const l = gedeeldeMailboxen([
       vermelding({ id: '1', title: 'Combell – info@icares.nl', username: 'info@icares.nl', password: 'x' }),
       vermelding({ id: '2', title: 'support@icares.nl webmail', username: 'Support@Icares.nl', password: 'p2' }),
-      vermelding({ id: '3', title: 'Combell Jim', username: 'jim@icares.nl', password: 'p1' }),
+      vermelding({ id: '3', title: 'Combell Jim', username: 'jim-luca@icares.com', password: 'p1' }),
       vermelding({ id: '4', title: 'WeFact API', password: 'k' })
     ])
     expect(l.map((m) => [m.id, m.adres, m.user, m.pass, m.soort])).toEqual([['2', 'support@icares.nl', 'Support@Icares.nl', 'p2', 'gedeeld']])
@@ -39,15 +39,15 @@ describe('mailboxen', () => {
     expect(gedeeldeMailboxen(twee, 'b').map((m) => m.id)).toEqual(['b'])
   })
   it('eigen mailbox: id, adres en login', () => {
-    expect(eigenMailbox(' Jim@Icares.nl ', 'geheim')).toEqual({ id: eigenId('jim@icares.nl'), adres: 'jim@icares.nl', titel: 'Eigen mailbox', soort: 'eigen', user: 'jim@icares.nl', pass: 'geheim' })
-    expect(MEDEWERKER_ADRESSEN).toEqual(['hans@icares.nl', 'karin@icares.nl', 'jordy@icares.nl', 'enzo@icares.nl', 'jim@icares.nl'])
+    expect(eigenMailbox(' Jim-Luca@Icares.COM ', 'geheim')).toEqual({ id: eigenId('jim-luca@icares.com'), adres: 'jim-luca@icares.com', titel: 'Eigen mailbox', soort: 'eigen', user: 'jim-luca@icares.com', pass: 'geheim' })
+    expect(MEDEWERKER_ADRESSEN).toEqual(['hans@icares.nl', 'karin@icares.nl', 'jordy@icares.nl', 'enzo@icares.nl', 'jim-luca@icares.com'])
   })
   it('koppelen test eerst het inloggen, met een leesbare melding', async () => {
     let gesloten = false
-    await expect(controleerLogin(eigenMailbox('jim@icares.nl', 'x'), { verify: async () => true, close: () => void (gesloten = true) })).resolves.toBeUndefined()
+    await expect(controleerLogin(eigenMailbox('jim-luca@icares.com', 'x'), { verify: async () => true, close: () => void (gesloten = true) })).resolves.toBeUndefined()
     expect(gesloten).toBe(true)
     const fout = { verify: async () => Promise.reject(Object.assign(new Error('535 Authentication failed'), { code: 'EAUTH' })) }
-    await expect(controleerLogin(eigenMailbox('jim@icares.nl', 'fout'), fout)).rejects.toThrow('Inloggen op de mailserver van Combell mislukt voor jim@icares.nl. Klopt het wachtwoord?')
+    await expect(controleerLogin(eigenMailbox('jim-luca@icares.com', 'fout'), fout)).rejects.toThrow('Inloggen op de mailserver van Combell mislukt voor jim-luca@icares.com. Klopt het wachtwoord?')
   })
 })
 
@@ -69,7 +69,7 @@ describe('eigen mailwachtwoord: alleen voor de gebruiker zelf', () => {
     expect(openVault(file, PW, noSave).openForSelf(box, 'mail:karin@icares.nl')).toBe('mail-geheim')
     expect(() => openVault(file, SA, noSave).openForSelf(box, 'mail:karin@icares.nl')).toThrow()
     // Ander doel (ander adres): ook niet
-    expect(() => karin.openForSelf(box, 'mail:jim@icares.nl')).toThrow()
+    expect(() => karin.openForSelf(box, 'mail:jim-luca@icares.com')).toThrow()
   })
 })
 
@@ -144,7 +144,7 @@ describe('versturen', () => {
   })
   afterEach(() => fs.rmSync(tmp, { recursive: true, force: true }))
 
-  const box: MailboxLogin = { id: 'm1', adres: 'jim@icares.nl', titel: 'Combell Jim', soort: 'gedeeld', user: 'jim@icares.nl', pass: 'geheim' }
+  const box: MailboxLogin = { id: 'm1', adres: 'jim-luca@icares.com', titel: 'Combell Jim', soort: 'gedeeld', user: 'jim-luca@icares.com', pass: 'geheim' }
   const concept = { van: 'm1', aan: 'klant@arbotaal.nl', cc: 'collega@icares.nl', bcc: 'archief@icares.nl', onderwerp: 'Offerte Icares', tekst: 'Beste Jan,\n\nHierbij de offerte.', bijlagen: [] }
 
   function nepTransport() {
@@ -171,9 +171,9 @@ describe('versturen', () => {
     const r = await verstuur(box, 'Jim Luca', concept, controleerBijlagen([pdf], () => true), { transport, verzonden: async (_b, raw) => void kopieen.push(raw) })
     expect(r).toEqual({ ontvangers: ['klant@arbotaal.nl', 'collega@icares.nl', 'archief@icares.nl'], kopieInVerzonden: true })
     expect(verstuurd).toHaveLength(1)
-    expect(verstuurd[0].envelope).toEqual({ from: 'jim@icares.nl', to: ['klant@arbotaal.nl', 'collega@icares.nl', 'archief@icares.nl'] })
+    expect(verstuurd[0].envelope).toEqual({ from: 'jim-luca@icares.com', to: ['klant@arbotaal.nl', 'collega@icares.nl', 'archief@icares.nl'] })
     const raw = verstuurd[0].raw.toString()
-    expect(raw).toMatch(/^From: Jim Luca <jim@icares\.nl>/m)
+    expect(raw).toMatch(/^From: Jim Luca <jim-luca@icares\.com>/m)
     expect(raw).toMatch(/^To: klant@arbotaal\.nl/m)
     expect(raw).toMatch(/^Cc: collega@icares\.nl/m)
     expect(raw).not.toMatch(/^Bcc:/m)
@@ -216,7 +216,7 @@ describe('versturen', () => {
       }
     }
     await expect(verstuur(box, 'J', concept, [], { transport, verzonden: async () => {} })).rejects.toThrow(
-      'Inloggen op de mailserver van Combell mislukt voor jim@icares.nl. Controleer het wachtwoord in de kluis (vermelding "Combell Jim").'
+      'Inloggen op de mailserver van Combell mislukt voor jim-luca@icares.com. Controleer het wachtwoord in de kluis (vermelding "Combell Jim").'
     )
     expect(smtpFout(Object.assign(new Error('timeout'), { code: 'ETIMEDOUT' }), box).message).toMatch(/niet bereikbaar \(timeout\)/)
   })
@@ -228,7 +228,7 @@ describe('versturen', () => {
     expect(r.kopieInVerzonden).toBe(true)
     expect(verstuurd).toHaveLength(0)
     const json = fs.readdirSync(map).find((f) => f.endsWith('.json'))!
-    expect(JSON.parse(fs.readFileSync(path.join(map, json), 'utf8'))).toEqual({ van: 'jim@icares.nl', ontvangers: ['klant@arbotaal.nl', 'collega@icares.nl', 'archief@icares.nl'], onderwerp: 'Offerte Icares', bijlagen: [] })
+    expect(JSON.parse(fs.readFileSync(path.join(map, json), 'utf8'))).toEqual({ van: 'jim-luca@icares.com', ontvangers: ['klant@arbotaal.nl', 'collega@icares.nl', 'archief@icares.nl'], onderwerp: 'Offerte Icares', bijlagen: [] })
     expect(fs.readdirSync(map).some((f) => f.endsWith('.eml'))).toBe(true)
   })
 })
@@ -253,16 +253,16 @@ describe('voorkeuren per gebruiker', () => {
 
   it('gekoppelde adressen per gebruiker: toevoegen, vervangen en ontkoppelen', () => {
     const geheim = { iv: 'i', tag: 't', ct: 'c', epk: 'e' }
-    bewaarKoppeling('u1', 'Jim@Icares.nl', geheim, bestand)
+    bewaarKoppeling('u1', 'Jim-Luca@Icares.com', geheim, bestand)
     bewaarKoppeling('u1', 'hans@icares.nl', geheim, bestand)
-    bewaarKoppeling('u1', 'jim@icares.nl', { ...geheim, ct: 'nieuw' }, bestand)
+    bewaarKoppeling('u1', 'jim-luca@icares.com', { ...geheim, ct: 'nieuw' }, bestand)
     expect(koppelingenVan('u1', bestand).map((k) => [k.adres, k.geheim.ct])).toEqual([
       ['hans@icares.nl', 'c'],
-      ['jim@icares.nl', 'nieuw']
+      ['jim-luca@icares.com', 'nieuw']
     ])
     expect(koppelingenVan('u2', bestand)).toEqual([])
     verwijderKoppeling('u1', 'hans@icares.nl', bestand)
-    expect(koppelingenVan('u1', bestand).map((k) => k.adres)).toEqual(['jim@icares.nl'])
+    expect(koppelingenVan('u1', bestand).map((k) => k.adres)).toEqual(['jim-luca@icares.com'])
     // Het wachtwoord zelf staat nergens leesbaar in het bestand
     expect(fs.readFileSync(bestand, 'utf8')).not.toMatch(/wachtwoord|pass/i)
   })

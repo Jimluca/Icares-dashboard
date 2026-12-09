@@ -23,8 +23,10 @@ function companyXml(c) {
   return `<company>${el('id', c.id)}${el('name', c.name)}<created-at type="datetime">${c.updated}</created-at><updated-at type="datetime">${c.updated}</updated-at><contact-data></contact-data><tags type="array"></tags></company>`
 }
 
+let baseUrl = ''
 function recXml(r, tag = 'recording') {
-  return `<${tag} type="${r.type}">${el('id', r.id)}${el('title', r.title)}${el('body', r.body)}${el('author-id', r.author)}${el('subject-id', r.subjectId)}${el('subject-type', r.subjectType)}${el('subject-name', r.subjectName)}${el('parent-id', r.parentId)}<visible-to>Everyone</visible-to><created-at type="datetime">${r.created}</created-at><updated-at type="datetime">${r.updated}</updated-at></${tag}>`
+  const files = (r.attachments ?? []).map((a) => `<attachment><id type="integer">${a.id}</id><url>${baseUrl}/files/${a.id}</url><name>${esc(a.name)}</name><size type="integer">${Buffer.byteLength(a.data)}</size></attachment>`).join('')
+  return `<${tag} type="${r.type}">${el('id', r.id)}${el('title', r.title)}${el('body', r.body)}${el('author-id', r.author)}${el('subject-id', r.subjectId)}${el('subject-type', r.subjectType)}${el('subject-name', r.subjectName)}${el('parent-id', r.parentId)}<visible-to>Everyone</visible-to><created-at type="datetime">${r.created}</created-at><updated-at type="datetime">${r.updated}</updated-at>${files ? `<attachments>${files}</attachments>` : ''}</${tag}>`
 }
 
 export async function startFakeHighrise() {
@@ -57,7 +59,14 @@ export async function startFakeHighrise() {
       return `<deletions type="array">${page(data.deletions, q, 500, (d) => d.at)
         .map((d) => `<deletion type="${d.type}"><id type="integer">${d.id}</id><deleted-at type="datetime">${d.at}</deleted-at></deletion>`)
         .join('')}</deletions>`
-    let m = /^\/(notes|emails)\/(\d+)\.xml$/.exec(path)
+    // E-mails en notities van één contact (voor het tabblad Bestanden)
+    let m = /^\/(people|companies)\/(\d+)\/(emails|notes)\.xml$/.exec(path)
+    if (m) {
+      const type = m[3] === 'emails' ? 'Email' : 'Note'
+      const list = data.recordings.filter((r) => r.type === type && r.subjectId === Number(m[2])).slice(Number(q.get('n') ?? 0), Number(q.get('n') ?? 0) + 25)
+      return `<${m[3]} type="array">${list.map((r) => recXml(r, type === 'Email' ? 'email' : 'note')).join('')}</${m[3]}>`
+    }
+    m = /^\/(notes|emails)\/(\d+)\.xml$/.exec(path)
     if (m) {
       const r = data.recordings.find((x) => x.id === Number(m[2]) && x.type === (m[1] === 'notes' ? 'Note' : 'Email'))
       return r ? recXml(r, m[1] === 'notes' ? 'note' : 'email') : null
@@ -85,12 +94,18 @@ export async function startFakeHighrise() {
       res.end(body)
     }
     if (reject || !good) return send(401, 'HTTP Basic: Access denied.\n', 'text/plain')
+    const file = /^\/files\/(\d+)$/.exec(u.pathname)
+    if (file) {
+      const a = data.recordings.flatMap((r) => r.attachments ?? []).find((x) => x.id === Number(file[1]))
+      return a ? send(200, a.data, 'application/octet-stream') : send(404, '')
+    }
     const body = respond(u.pathname, u.searchParams)
     if (body === null) return send(404, '')
     send(200, `<?xml version="1.0" encoding="UTF-8"?>\n${body}`)
   })
   await new Promise((r) => server.listen(0, '127.0.0.1', r))
   const url = `http://127.0.0.1:${server.address().port}`
+  baseUrl = url
   let nextId = 9000
 
   return {
@@ -98,6 +113,13 @@ export async function startFakeHighrise() {
     data,
     requests,
     setReject: (v) => void (reject = v),
+    /** Een e-mail (met bijlagen) bij een contact, zoals via de dropbox in Highrise kwam */
+    addEmail(subjectId, subjectName, title, attachments = []) {
+      const t = nowIso()
+      const r = { type: 'Email', id: ++nextId, title, body: '', author: 1, subjectType: 'Party', subjectId, subjectName, created: t, updated: t, attachments: attachments.map((a) => ({ ...a, id: ++nextId })) }
+      data.recordings.push(r)
+      return r.id
+    },
     addNote(subjectId, subjectName, body, author = 1) {
       const t = nowIso()
       const r = { type: 'Note', id: ++nextId, body, author, subjectType: 'Party', subjectId, subjectName, created: t, updated: t }

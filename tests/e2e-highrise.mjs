@@ -1,10 +1,9 @@
 // End-to-end: Highrise (export zelf uit de SharePoint-map halen en klaarzetten; menu links met Laatste activiteit, Contacten,
-// Taken en Mailbox; Recent bekeken; organisatie- en persoonspagina; notities en taken toevoegen, wijzigen en verwijderen;
+// Taken; Recent bekeken; organisatie- en persoonspagina; notities en taken toevoegen, wijzigen en verwijderen;
 // nieuwe export oppikken, map even weg, export verplaatst).
 //   npm run e2e:highrise
 // Raakt de echte kluis, instellingen en Highrise-gegevens van deze pc niet: alles staat in een tijdelijke map,
 // en er wordt alleen gezocht in een tijdelijke zoekmap (ICARES_HIGHRISE_SEARCH) in plaats van de SharePoint-map.
-// De mailbox opent Outlook op het web met een nep-adres; of dat laadt, maakt voor de test niet uit.
 import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
 import os from 'node:os'
@@ -75,7 +74,7 @@ const nav = (name) => page.locator('.sidebar nav').getByRole('button', { name })
 const go = (name) => side.locator('.hr-side-item', { hasText: name }).click()
 /** Zoeken in Contacten en wachten tot het aantal resultaten klopt (de lijst ververst kort na het typen). */
 const search = async (text, count) => {
-  await list.getByLabel('Zoek in Highrise').fill(text)
+  await list.getByLabel('Zoek in CRM Icares').fill(text)
   await list.locator(`ul.entry-list[data-text="${text}"]:not(.hr-busy)`).waitFor()
   if (count !== undefined) await list.locator('.hr-count', { hasText: new RegExp(`^${count} gevonden$`) }).waitFor()
 }
@@ -88,7 +87,7 @@ const heading = (name) => contact.getByRole('heading', { name, exact: true }).wa
 const login = async () => {
   await page.getByLabel('Wachtwoord', { exact: true }).fill(PASSWORD)
   await page.getByRole('button', { name: 'Inloggen' }).click()
-  await page.getByRole('heading', { name: 'Documenten' }).waitFor()
+  await page.getByRole('heading', { name: /^Welkom/ }).waitFor()
 }
 /** "Over deze gegevens" (onderaan het menu) */
 const overview = async () => {
@@ -107,7 +106,7 @@ try {
   await login()
 
   // ---------- De export vinden en klaarzetten ----------
-  await nav('Highrise')
+  await nav('CRM Icares')
   await main.getByText('De Highrise-export is niet gevonden.').waitFor()
   ok('uitleg waar de export moet staan', (await main.innerText()).includes('01 Marketing - Sales - Klanten') && (await main.innerText()).includes('contacts.csv'))
   await main.getByText('Waar is gezocht?').click()
@@ -130,7 +129,7 @@ try {
 
   // ---------- Menu links ----------
   const menu = (await side.locator('.hr-side-item').allInnerTexts()).map((t) => t.trim())
-  ok('menu: Laatste activiteit, Contacten, Taken, Mailbox', menu.join(' | ') === 'Laatste activiteit | Contacten | Taken | Mailbox', menu.join(' | '))
+  ok('menu: Laatste activiteit, Contacten, Taken', menu.join(' | ') === 'Laatste activiteit | Contacten | Taken', menu.join(' | '))
   await hrMain.getByRole('heading', { name: 'Laatste activiteit' }).waitFor()
   await hrMain.locator('.hr-feed .hr-item').first().waitFor()
   const feed0 = await hrMain.locator('.hr-feed .hr-item').count()
@@ -165,7 +164,7 @@ try {
   ok('rechts: adressen apart', org.includes('Sterrenlaan 10, 5631 KA Eindhoven, Netherlands') && org.includes('Postbus 6101, 5600 HC Eindhoven, Netherlands'))
   ok('rechts: eigen velden', org.includes('KvK') && org.includes('17123456'))
   ok('tags', (await contact.locator('.hr-tags').innerText()).includes('VO'))
-  ok('tabbladen: Activiteit en 1 persoon', (await contact.getByRole('tab').allInnerTexts()).map((t) => t.trim()).join(' | ') === 'Activiteit | 1 persoon')
+  ok('tabbladen: Activiteit, 1 persoon en Bestanden', (await contact.getByRole('tab').allInnerTexts()).map((t) => t.trim()).join(' | ') === 'Activiteit | 1 persoon | Bestanden')
   ok(
     'tijdlijn met de notities van de persoon',
     (await contact.locator('.hr-item').count()) === 5 && (await contact.locator('.hr-item').first().innerText()).includes('over Imke van Gerven')
@@ -262,8 +261,6 @@ try {
   const form = hrMain.locator('.hr-task-form')
   await form.getByLabel('Nieuwe taak').fill('E2E: offerte nabellen')
   await form.getByLabel('Voor wie').selectOption('Karin')
-  await form.getByRole('button', { name: 'Taak toevoegen' }).click()
-  ok('zonder organisatie: melding', (await form.locator('.notice').innerText()).includes('Kies de organisatie'))
   const staff = await form.getByLabel('Voor wie').locator('option:not([disabled])').allInnerTexts()
   ok('kiezen uit Jim, Hans, Karin, Jordy en Enzo', staff.join(',') === 'Jim,Hans,Karin,Jordy,Enzo', staff.join(','))
   await form.getByLabel('Organisatie').fill('summa')
@@ -317,61 +314,12 @@ try {
   // 2 notities + 1 verwijderd + collega + 2 taken + afgevinkt + toegewezen + verwijderd
   ok('elke wijziging een eigen bestand', teamFiles().length === 9, teamFiles().join(', '))
 
-  // ---------- Mailbox ----------
-  await go('Mailbox')
-  const mbox = hrMain.locator('.hr-mailbox')
-  await mbox.getByRole('heading', { name: 'Mailbox koppelen' }).waitFor()
-  ok('uitleg over inloggen bij Microsoft en de bcc-regel', flat(await mbox.innerText()).includes('Het dashboard ziet en bewaart je wachtwoord niet'))
-  await mbox.getByLabel('E-mailadres van de mailbox').fill('geen-adres')
-  await mbox.getByRole('button', { name: 'Koppelen' }).click()
-  ok('ongeldig adres: melding', (await mbox.locator('.notice').innerText()).includes('geldig e-mailadres'))
-  await mbox.getByLabel('E-mailadres van de mailbox').fill('E2E-test@example.com')
-  await mbox.getByRole('button', { name: 'Koppelen' }).click()
-  await mbox.getByRole('tab', { name: 'e2e-test@example.com' }).waitFor()
-  const wv = mbox.locator('webview[partition="persist:mailbox-e2e-test-example-com"]')
-  await wv.waitFor({ state: 'attached' })
-  ok('mailbox in het dashboard (geen apart venster)', (await wv.getAttribute('src')).startsWith('https://outlook.office.com/mail/') && app.windows().length === 1)
-  const guests = () =>
-    app.evaluate(({ webContents }) =>
-      webContents
-        .getAllWebContents()
-        .filter((w) => w.getType() === 'webview')
-        .map((w) => {
-          const p = w.getLastWebPreferences() ?? {}
-          return { node: !!p.nodeIntegration, sandbox: !!p.sandbox, preload: !!p.preload, iso: !!p.contextIsolation }
-        })
-    )
-  await until(async () => (await guests()).length === 1, 10000)
-  const g = await guests()
-  ok('mailbox zonder toegang tot het dashboard', g.length === 1 && g.every((x) => !x.node && x.sandbox && !x.preload && x.iso), JSON.stringify(g))
-  // Een webview met een andere sessie of een andere site wordt geweigerd
-  await page.evaluate(() => {
-    const w = document.createElement('webview')
-    w.setAttribute('partition', 'persist:iets-anders')
-    w.setAttribute('src', 'https://example.com/')
-    w.id = 'e2e-vreemd'
-    document.body.appendChild(w)
-  })
-  await page.waitForTimeout(1500)
-  ok('vreemde webview geweigerd', (await guests()).length === 1, String((await guests()).length))
-  await page.evaluate(() => document.getElementById('e2e-vreemd')?.remove())
-  await page.screenshot({ path: path.join(shots, 'highrise-mailbox.png') })
-  // Naar Contacten en terug: de mailbox blijft geladen
-  await go('Contacten')
-  ok('mailbox verborgen bij een ander onderdeel', (await mbox.getAttribute('class')).includes('is-hidden'))
-  await go('Mailbox')
-  ok('mailbox blijft geladen', (await mbox.locator('webview').count()) === 1)
-  await mbox.getByRole('button', { name: 'Ontkoppelen' }).click()
-  await confirm('Mailbox ontkoppelen', 'Ontkoppelen')
-  await mbox.getByRole('heading', { name: 'Mailbox koppelen' }).waitFor()
-  ok('ontkoppeld', (await mbox.locator('webview').count()) === 0 && !(await mbox.innerText()).includes('e2e-test@example.com'))
-
   // ---------- Altijd open ----------
   // Na vergrendelen en opnieuw inloggen staat alles er meteen, zonder opnieuw klaar te zetten
   const indexTime = fs.statSync(path.join(dataDir, 'index.bin')).mtimeMs
   await page.getByRole('button', { name: 'Vergrendelen' }).click()
   await login()
-  await nav('Highrise')
+  await nav('CRM Icares')
   await side.waitFor()
   ok('na opnieuw inloggen meteen open', !(await main.innerText()).includes('wordt klaargezet'))
   ok('niet opnieuw klaargezet', fs.statSync(path.join(dataDir, 'index.bin')).mtimeMs === indexTime)
@@ -381,7 +329,7 @@ try {
   const nieuw = writeExport(path.join(zoek, 'Nieuw'))
   await page.waitForTimeout(5500) // het menu kijkt hooguit eens per vijf seconden
   await nav('Documenten')
-  await nav('Highrise')
+  await nav('CRM Icares')
   const klaar = await until(async () => (await overview()).includes(nieuw.csv))
   ok('nieuwe export vanzelf klaargezet', klaar && !fs.existsSync(`${dataDir}.oud`) && !fs.existsSync(`${dataDir}.nieuw`))
   await recentRow('Summa College').click()
@@ -395,7 +343,7 @@ try {
   fs.renameSync(zoek, `${zoek}-weg`)
   await page.waitForTimeout(5500) // het menu kijkt hooguit eens per vijf seconden
   await nav('Documenten')
-  await nav('Highrise')
+  await nav('CRM Icares')
   await side.waitFor()
   over = await overview()
   ok('map even weg: blijft open', over.includes(nieuw.csv) && !(await main.innerText()).includes('niet gevonden'))
@@ -415,7 +363,7 @@ try {
   fs.rmSync(path.join(zoek, 'Nieuw'), { recursive: true })
   await page.waitForTimeout(5500)
   await nav('Documenten')
-  await nav('Highrise')
+  await nav('CRM Icares')
   over = await overview()
   ok('verplaatste export: nieuwe plek', over.includes(path.join(zoek, 'Verplaatst', 'contacts.csv')), over.slice(0, 300))
   ok('verplaatste export: niet opnieuw klaargezet', fs.statSync(path.join(dataDir, 'index.bin')).mtimeMs === voor)

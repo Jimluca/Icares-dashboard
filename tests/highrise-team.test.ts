@@ -1,13 +1,11 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { HR_STAFF, staffName } from '../src/shared/highrise'
 import { addRecent, MAX_RECENT, recentIds } from '../src/main/highrise/recent'
 import { newId, TeamStore, type TeamEvent } from '../src/main/highrise/team'
 
-vi.mock('electron', () => ({ app: { on: vi.fn() }, session: { fromPartition: vi.fn() }, shell: { openExternal: vi.fn() } }))
-const mailbox = await import('../src/main/mailbox')
 
 let tmp: string
 beforeEach(() => {
@@ -126,57 +124,5 @@ describe('recent bekeken', () => {
     fs.writeFileSync(file, '{kapot')
     expect(recentIds(file, 'Jim')).toEqual([])
     expect(addRecent(file, 'Jim', 'a')).toEqual(['a'])
-  })
-})
-
-describe('mailbox', () => {
-  it('controleert het adres en maakt een eigen sessie per mailbox', () => {
-    expect(mailbox.normalizeAddress('  Jim@Icares.nl ')).toBe('jim@icares.nl')
-    expect(() => mailbox.normalizeAddress('jim')).toThrow(/geldig e-mailadres/)
-    expect(() => mailbox.normalizeAddress('a b@icares.nl')).toThrow()
-    expect(mailbox.mailboxPartition('Support@icares.nl')).toBe('persist:mailbox-support-icares-nl')
-    expect(mailbox.mailboxPartition('jim@icares.nl')).not.toBe(mailbox.mailboxPartition('support@icares.nl'))
-    expect(mailbox.mailboxUrl('jim@icares.nl')).toBe('https://outlook.office.com/mail/?login_hint=jim%40icares.nl')
-  })
-
-  it('houdt alleen Outlook en het inloggen van Microsoft in de mailbox', () => {
-    for (const ok of [
-      'https://outlook.office.com/mail/inbox',
-      'https://login.microsoftonline.com/common/oauth2/authorize',
-      'https://outlook.office365.com/owa/',
-      'https://aadcdn.msauth.net/x.js',
-      'https://login.live.com/'
-    ])
-      expect(mailbox.allowedInMailbox(ok), ok).toBe(true)
-    for (const no of [
-      'http://outlook.office.com/mail/',
-      'https://example.com/',
-      'https://outlook.office.com.evil.nl/',
-      'https://evilmicrosoft.com/',
-      'file:///C:/Windows/win.ini',
-      'javascript:alert(1)',
-      'geen url'
-    ])
-      expect(mailbox.allowedInMailbox(no), no).toBe(false)
-  })
-
-  it('bewaart per gebruiker welke mailboxen gekoppeld zijn', () => {
-    const file = path.join(tmp, 'mailboxen.json')
-    expect(mailbox.listMailboxes(file, 'Jim')).toEqual([])
-    expect(mailbox.addMailbox(file, 'Jim', 'Jim@icares.nl')).toEqual(['jim@icares.nl'])
-    expect(mailbox.addMailbox(file, 'Jim', 'support@icares.nl')).toEqual(['jim@icares.nl', 'support@icares.nl'])
-    expect(mailbox.addMailbox(file, 'Jim', 'support@icares.nl')).toHaveLength(2) // niet dubbel
-    mailbox.addMailbox(file, 'Hans', 'support@icares.nl')
-    expect(mailbox.listMailboxes(file, 'Hans')).toEqual(['support@icares.nl'])
-
-    // Hans gebruikt support@ ook nog: de sessie mag niet weg
-    expect(mailbox.removeMailbox(file, 'Jim', 'support@icares.nl')).toEqual({ list: ['jim@icares.nl'], unused: false })
-    expect(mailbox.removeMailbox(file, 'Hans', 'support@icares.nl')).toEqual({ list: [], unused: true })
-  })
-
-  it('hooguit vijf mailboxen', () => {
-    const file = path.join(tmp, 'mailboxen.json')
-    for (let i = 0; i < mailbox.MAX_MAILBOXES; i++) mailbox.addMailbox(file, 'Jim', `box${i}@icares.nl`)
-    expect(() => mailbox.addMailbox(file, 'Jim', 'nog1@icares.nl')).toThrow(/hooguit 5/)
   })
 })

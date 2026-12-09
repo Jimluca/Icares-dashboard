@@ -14,4 +14,5 @@ const vermeldingen = (extra ? (JSON.parse(extra) as { title: string; password: s
   password: v.password,
   updatedAt: new Date().toISOString()
 }))
-writeVaultFile(file, createVault('Test medewerker', password, [{ name: 'Test', entries: vermeldingen }]))
+// Naam van de gebruiker (standaard "Test medewerker"; met TEST_VAULT_NAAM bijv. "Jim Tester" voor het homescreen)
+writeVaultFile(file, createVault(process.env.TEST_VAULT_NAAM || 'Test medewerker', password, [{ name: 'Test', entries: vermeldingen }]))

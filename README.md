@@ -1,6 +1,6 @@
 # Icares Dashboard
 
-Intern Windows-programma van Icares: **Documenten** en **Wie is wie** uit Microsoft 365, **Highrise** (de klantgegevens uit het oude CRM), en de overdracht van Robert: een versleutelde wachtwoordkluis (met 2FA-codes) en zijn scripts. Inloggen gaat met een wachtwoord, met twee rollen: **super admin** en **admin**.
+Intern Windows-programma van Icares: **Documenten** en **Wie is wie** uit Microsoft 365, **CRM Icares** (klanten, contacten, taken en verstuurde mails, met de gegevens uit Highrise), **Mails** via Combell, en de overdracht van Robert: een versleutelde wachtwoordkluis (met 2FA-codes) en zijn scripts. Inloggen gaat met een wachtwoord, met twee rollen: **super admin** en **admin**.
 
 > Status: lokale ontwikkelversie. Er is nog geen installer, en er is nog geen update-bestand om de kluis naar collega's te sturen.
 
@@ -45,6 +45,16 @@ De tijdelijke inlogwachtwoorden staan in `dev-credentials.local.txt`. Die worden
   - Het dashboard kan een database-tunnel openen met Windows-ssh, als vervanging van Babun.
   - De pagina "Deze pc" controleert wat er geïnstalleerd is en installeert ontbrekende onderdelen.
 
+## Homescreen
+
+Na het inloggen opent **Home**: *Welkom, <voornaam>* met drie blokken (`src/renderer/src/Home.tsx`).
+
+- **Mijn taken**: de open taken die in CRM Icares aan jou gegeven zijn, ook die je zelf maakte. Je naam in de takenlijst (Jim, Hans, Karin, Jordy of Enzo) komt uit je naam in het dashboard (ook "Jim-Luca"); lukt dat niet, dan vraagt Home één keer wie je bent (`home.json`). Het getal bij **Home** in het menu telt je open taken en blijft tot je zelf op **Klaar** klikt (een herhalende taak telt pas weer als hij aan de beurt is). Een taak van iemand anders krijgt de markering *nieuw*. Bij elke nieuwe taak voor jou komt er een melding van Windows en in het dashboard; klikken opent Home.
+- **Support-mail**: elke nieuwe mail op support@ (vanaf het moment dat iemand met CRM Icares ingelogd is en support@ in de kluis staat) wordt een taak, nog niet verdeeld. Kies voor wie hij is, klik **Ik pak hem op**, open de mail of klik **Klaar**. In de mail zelf (Mails → Support of Facturen) staat **Toewijzen aan**: dat maakt de taak (als die er nog niet was) en geeft hem aan iemand; in de inbox staat per mail hoe ver hij is (*Taak: Karin*, *Klaar*). Eén taak per mail, ook als meer pc's hem tegelijk zien.
+- **Mijn to-do**: je eigen lijstje per dag (‹ › of een datum; toevoegen met Enter). Klik op een punt om hem door te strepen, nog eens klikken zet hem terug. Bij vandaag staat ook wat er van eerdere dagen nog open is. Alleen jij ziet het; het staat in dezelfde SharePoint-map, dus het is er op elke pc.
+
+Het homescreen kijkt elke 20 seconden of er iets nieuws is; dat telt niet als activiteit (de automatische vergrendeling na 10 minuten blijft werken).
+
 ## Documenten en Wie is wie (Microsoft 365)
 
 - **Documenten** zoekt in naam én inhoud van de bestanden in de SharePoint-sites **Company**, **MT** en **Personeel**, laat de mappen zien, en toont *Mijn recente bestanden*, *Pas gewijzigd in de mappen* en de map **Favorieten** (documenten met een ster). Zoeken werkt al tijdens het typen: het laatste woord telt ook als begin van een woord ("offe" vindt "offerte"); resultaten die alleen in de tekst staan krijgen het label *in de tekst*. Staat een bestand gesynchroniseerd op de pc (`%USERPROFILE%\Icares B.V\…`), dan opent het in Word/Excel; anders in de browser.
@@ -67,9 +77,9 @@ Dit is gedaan: de ID's van de registratie staan als standaard in `src/shared/m36
 5. **Beheerderstoestemming verlenen voor Icares B.V.**
 6. Zet de twee ID's in `ICARES_M365` in `src/shared/m365.ts` (of vul ze per pc in bij **Deze pc → Microsoft 365**). Er is geen clientgeheim nodig.
 
-## Highrise
+## CRM Icares (met de gegevens uit Highrise)
 
-Het menu **Highrise** werkt zoals Highrise zelf: links een menu met **Laatste activiteit**, **Contacten**, **Taken** en **Mailbox**, en daaronder **Recent bekeken**. Rechts staat wat je kiest. Een organisatie toont bovenaan een vak voor een nieuwe notitie, daaronder de tabbladen *Activiteit* (de notities, e-mails en taken van de organisatie en haar personen, nieuwste eerst) en *personen*, en rechts de taken, contactgegevens, achtergrond en overige velden. Alleen zichtbaar met het recht "Highrise (klantgegevens)" (de super admin ziet het altijd).
+Het menu **CRM Icares** werkt zoals Highrise: links een menu met **Laatste activiteit**, **Contacten** en **Taken**, en daaronder **Recent bekeken**. Rechts staat wat je kiest. Een organisatie toont bovenaan een vak voor een nieuwe notitie, daaronder de tabbladen *Activiteit* (de notities, e-mails en taken van de organisatie en haar personen, nieuwste eerst) en *personen*, en rechts de taken, contactgegevens, achtergrond en overige velden. Alleen zichtbaar met het recht "Highrise (klantgegevens)" (de super admin ziet het altijd).
 
 - **Laatste activiteit**: de nieuwste notities en e-mails van iedereen (tot 500 uit de export, plus de notities uit het dashboard).
 - **Contacten**: alle organisaties en personen, met zoekbalk, filters op soort en tag, en "ook zoeken in notities".
@@ -98,25 +108,41 @@ De export is de basis; wat daarna in Highrise verandert, haalt het dashboard op 
 - Nog niet: taken uit Highrise zelf. De taken in het dashboard zijn de eigen taken (SharePoint-map).
 - De API-documentatie staat (lokaal, niet in git) in `docs/highrise-api`: `git clone https://github.com/basecamp/highrise-api docs/highrise-api`.
 
-### Mailbox
+### Contacten en organisaties
 
-Onder **Highrise → Mailbox** koppelt iedereen zijn eigen mailbox(en), bijvoorbeeld `jim@icares.nl` en `support@icares.nl`. Outlook op het web opent **in** het dashboard (een `<webview>`, geen apart venster), elke mailbox in een eigen tabblad met een eigen, blijvende login. Inloggen gebeurt op de inlogpagina van Microsoft: het dashboard ziet en bewaart geen wachtwoorden. *Ontkoppelen* logt die mailbox op deze pc uit.
+- **Toevoegen**: bij *Contacten* met **+ Persoon** of **+ Organisatie**; op een organisatie met **+ Persoon** (die hoort dan meteen bij die organisatie). Bij een persoon kies je een bestaande organisatie of typ je een nieuwe naam (*+ Nieuwe organisatie "…"*).
+- **Gegevens**: naam, functie, e-mail, telefoon, mobiel, website, adres, LinkedIn, tags en achtergrond. **Bewerken** kan bij elk contact, ook bij contacten uit Highrise; andere gegevens uit Highrise (bijv. een thuisnummer) blijven staan.
+- **Koppelen**: een persoon zonder organisatie heeft bovenaan *koppelen aan een organisatie*.
+- **Tags** staan als stickers in de lijsten (hooguit vier, dan "+2").
+- Alles staat in dezelfde SharePoint-map als de notities en taken (één bestand per wijziging). Nieuwe contacten krijgen een ID `crm-…`; alleen die kun je ook weer verwijderen. Wat uit Highrise komt, blijft (Highrise wordt alleen gelezen).
 
-- Beveiliging (`src/main/mailbox.ts`): de webview krijgt geen Node en geen preload van het dashboard, en draait in een sandbox. Alleen een `persist:mailbox-…`-sessie met `https://outlook.office.com/` wordt toegelaten. Pagina's buiten Outlook en het inloggen van Microsoft openen in de gewone browser.
-- Welke mailboxen iemand gekoppeld heeft, staat per gebruiker in `%LOCALAPPDATA%\IcaresDashboard\mailboxen.json` (alleen de adressen).
+### Taken
 
-### Bcc naar Highrise (eenmalig, Exchange-beheerder)
+- Een taak hoeft niet over een organisatie te gaan (een *eigen taak*, bijv. "facturen controleren"). Nieuwe taken staan standaard op jezelf.
+- **Herhalen**: elke dag, elke werkdag, elke week, elke maand, laatste werkdag van de maand, laatste dag van de maand, elk kwartaal of elk jaar. Afvinken schuift de taak door naar de volgende keer (nooit in het verleden); de afgevinkte keer staat bij *Afgerond*. Kies je herhalen zonder datum, dan vult het dashboard de eerste keer in.
+- **Aanpassen** (potloodje): omschrijving, datum, herhalen en organisatie. Is de datum vandaag of voorbij, dan zet **Morgen** hem een dag verder.
 
-Elke verstuurde mail moet in bcc naar de Highrise-dropbox `dropbox@11462562.icares.highrisehq.com`. Dat regelt een **transportregel in Exchange**, niet het dashboard. Zo gaat ook mail vanaf telefoon, Outlook op het bureaublad en Outlook op het web mee, en kan niemand het vergeten.
+### Mails (menu)
 
-1. Open het [Exchange-beheercentrum](https://admin.exchange.microsoft.com) → **Mail flow** → **Rules** → **Add a rule** → **Create a new rule**.
-2. Naam: `Bcc naar Highrise`.
-3. *Apply this rule if*: **The sender** → **is this person** → `jim@icares.nl` en `support@icares.nl`.
-4. *Do the following*: **Add recipients** → **to the Bcc box** → `dropbox@11462562.icares.highrisehq.com`.
-5. *Except if* (aanrader): **The recipient** → **is this person** → `dropbox@11462562.icares.highrisehq.com`, zodat er geen dubbele komt als iemand hem zelf al in bcc zet.
-6. Opslaan en de regel **inschakelen**. Het kan tot een half uur duren voor hij werkt.
+Onder het kopje **Mails** in het menu staan Jim (jim-luca@icares.com), Hans, Karin, Jordy, Enzo, Support en Facturen. Bij nieuwe mail in een gekoppelde mailbox geeft het dashboard een melding (elke minuut gecontroleerd; de inbox ververst elke 30 seconden). Klik je op een naam met een **+**, dan koppel je die mailbox (het wachtwoord van de mailbox bij Combell; het dashboard controleert eerst of inloggen lukt en bewaart het versleuteld, alleen voor jou). Daarna opent de naam die inbox. support@ en facturen@ kan de super admin ook in de kluis zetten (gebruikersnaam = het adres); dan hoeft niemand ze zelf te koppelen.
 
-Highrise neemt dropbox-mail alleen aan van een afzender die als gebruiker (of extra e-mailadres van een gebruiker) in Highrise bekend is. Voeg `support@icares.nl` daar dus toe als extra adres, anders komt mail van support@ niet aan.
+### Verstuurde mails bij de juiste organisatie
+
+Elke 5 minuten (samen met Highrise) kijkt het dashboard in de map **Verzonden** van de mailboxen van wie er ingelogd is, en zet nieuwe verstuurde mails bij de ontvangers (`src/main/highrise/mailarchief.ts`, `src/main/mail/verzonden.ts`):
+
+1. op e-mailadres (persoon, anders organisatie);
+2. anders op het domein: de website of het e-mailadres van een organisatie, of een collega bij die organisatie;
+3. anders een nieuw contact met als naam het deel vóór de @ (bijv. **Info**) bij een nieuwe organisatie met als naam het domein (bijv. **school.nl**); bij gmail, hotmail e.d. zonder organisatie.
+
+Alleen mails die na het koppelen in Verzonden komen (geen oude mail). Mail aan alleen Icares-adressen niet. Bijlagen tot 15 MB komen in de SharePoint-map **CRM Icares - bestanden** (per maand), zodat collega's ze kunnen openen. Mail uit Outlook komt ook mee, als Outlook de map Verzonden op de server van Combell gebruikt (IMAP). De bcc naar de Highrise-dropbox is hiervoor niet meer nodig.
+
+### Bestanden
+
+Het tabblad **Bestanden** van een contact (bij een organisatie ook van haar personen) toont de bijlagen van verstuurde mails (uit de SharePoint-map) en de bestanden uit Highrise. Die laatste staan niet in de export: het dashboard haalt ze per contact op via de Highrise-API (bijlagen van e-mails en notities) als je het tabblad opent. Klikken downloadt en opent het bestand; programma's en scripts (.exe, .bat, .js e.d.) worden alleen in de map getoond.
+
+## Quest
+
+Het kopje **Quest** in het menu heeft de pagina **Importtool**. Daar komt de Quest-importtool (opdrachten in Quest zetten) zodra de tool zelf er is (de map of code, en hoe hij opdrachten in Quest zet).
 
 ## Administratie
 
@@ -155,6 +181,12 @@ npm run e2e:highrise-live
 ```
 
 `npm run e2e:highrise-live` doet hetzelfde met een nagebootste Highrise-API op deze pc (`tests/fake-highrise.mjs`, via `ICARES_HIGHRISE_URL`, elke 4 seconden in plaats van 5 minuten) en controleert het live bijwerken: nieuwe persoon en notities, iets dat verandert terwijl een pagina open staat, verwijderen, *Nu bijwerken*, een geweigerde sleutel, vergrendelen en opnieuw opstarten. De echte Highrise wordt niet gebruikt.
+
+```powershell
+npm run e2e:crm
+```
+
+`npm run e2e:crm` klikt CRM Icares door: het menu Mails (koppelen per naam) en Quest, verstuurde mails die vanzelf bij de juiste organisatie komen (ook een nieuwe organisatie op domein; mail in testmodus via `ICARES_MAIL_MAP`), bijlagen en bestanden uit een nagebootste Highrise, contacten en organisaties aanmaken en koppelen, tags als stickers, en taken zonder organisatie, herhalen, aanpassen en verzetten.
 
 `npm run e2e:documenten` start het echte programma met een tijdelijke testkluis en een nagebootste Microsoft Graph (`tests/fake-graph.mjs`) en klikt Documenten, Wie is wie en de koppeling door. Het raakt de echte kluis, instellingen en SharePoint niet; schermafbeeldingen komen in `test-output/`.
 

@@ -37,6 +37,49 @@ export interface HrContact {
   updated?: string
   addedBy?: string
   counts: HrCounts
+  /** Gemaakt in CRM Icares (niet uit Highrise): mag ook weer verwijderd worden */
+  crm?: boolean
+  /** Uit Highrise, maar in CRM Icares aangepast */
+  edited?: boolean
+}
+
+/** De contactgegevens die je in CRM Icares invult, met het label waaronder ze bij het contact staan. */
+export const HR_CONTACT_FIELDS = [
+  { key: 'email', label: 'E-mail (werk)', title: 'E-mail' },
+  { key: 'phone', label: 'Telefoon (werk)', title: 'Telefoon' },
+  { key: 'mobile', label: 'Telefoon (mobiel)', title: 'Mobiel' },
+  { key: 'website', label: 'Website (werk)', title: 'Website', link: true },
+  { key: 'address', label: 'Adres (werk)', title: 'Adres' },
+  { key: 'linkedin', label: 'LinkedIn', title: 'LinkedIn', link: true }
+] as const
+export type HrContactFieldKey = (typeof HR_CONTACT_FIELDS)[number]['key']
+
+/** Nieuw contact of nieuwe organisatie in CRM Icares */
+export interface HrContactInput {
+  kind: 'company' | 'person'
+  /** Naam van de organisatie, of voor- en achternaam */
+  name: string
+  /** Functie (personen) */
+  title?: string
+  /** Bij een bestaande organisatie */
+  companyId?: string
+  /** Of: meteen een nieuwe organisatie met deze naam */
+  newCompany?: string
+  fields?: Partial<Record<HrContactFieldKey, string>>
+  tags?: string[]
+  background?: string
+}
+
+/** Aanpassen (ook van contacten uit Highrise); companyId null = niet meer bij een organisatie */
+export interface HrContactPatch {
+  name?: string
+  title?: string
+  companyId?: string | null
+  newCompany?: string
+  /** Leeg = dat gegeven weghalen */
+  fields?: Partial<Record<HrContactFieldKey, string>>
+  tags?: string[]
+  background?: string
 }
 
 /** Eén regel in de lijst. */
@@ -66,8 +109,31 @@ export interface HrActivity {
   contactName: string
   /** In het dashboard toegevoegd (gedeeld via de SharePoint-map), niet uit de export */
   team?: boolean
+  /** Bijlagen (bijv. van een verstuurde mail) */
+  files?: HrFile[]
   /** Door jou toegevoegd: je mag hem verwijderen */
   mine?: boolean
+}
+
+/** Een bestand bij een contact: een bijlage van een verstuurde mail (in CRM Icares) of uit Highrise */
+export interface HrFile {
+  name: string
+  size?: number
+  /** Om te openen: "crm:<pad in de SharePoint-map>" of "hr:<adres in Highrise>"; leeg = niet bewaard (te groot) */
+  ref?: string
+  /** Wanneer (ISO, lokaal) */
+  written?: string
+  /** Bij welke mail of notitie */
+  subject?: string
+  /** Bij welk contact (bij een organisatie ook die van haar personen) */
+  contactName?: string
+}
+
+/** Het tabblad Bestanden van een contact */
+export interface HrFiles {
+  files: HrFile[]
+  /** Bestanden uit Highrise: 'ok', 'geen-sleutel' (geen API-sleutel in de kluis) of een foutmelding */
+  highrise: string
 }
 
 export interface HrDetail {
@@ -85,11 +151,11 @@ export interface HrDetail {
 /** Aan deze medewerkers kan een taak toegewezen worden. */
 export const HR_STAFF = ['Jim', 'Hans', 'Karin', 'Jordy', 'Enzo'] as const
 
-/** "Jim Luca Widdershoven" -> "Jim" (als die in HR_STAFF staat) */
+/** "Jim Luca Widdershoven" of "Jim-Luca" -> "Jim" (als die in HR_STAFF staat) */
 export function staffName(user: string | undefined): string | undefined {
   const first = String(user ?? '')
     .trim()
-    .split(/\s+/)[0]
+    .split(/[\s-]+/)[0]
     ?.toLowerCase()
   return HR_STAFF.find((s) => s.toLowerCase() === first)
 }
@@ -99,25 +165,82 @@ export interface HrTask {
   text: string
   /** Een van HR_STAFF */
   assignee: string
-  companyId: string
-  companyName: string
+  /** Over welke organisatie (mag leeg: een eigen taak, bijv. "facturen controleren") */
+  companyId?: string
+  companyName?: string
   /** Eventueel ook een persoon bij die organisatie */
   personId?: string
   personName?: string
   /** YYYY-MM-DD */
   due?: string
+  /** Komt telkens terug: na afvinken schuift de datum door */
+  repeat?: HrRepeat
+  /** Een afgevinkte keer van deze herhalende taak (alleen nog te verwijderen) */
+  occurrenceOf?: string
+  /** Wie hem (het laatst) aan deze persoon gaf; iemand anders dan jezelf = melding tot je op Klaar klikt */
+  assignedBy?: string
+  /** Gemaakt uit een mail op support@ */
+  source?: HrTaskSource
   createdAt: string
   createdBy: string
   doneAt?: string
   doneBy?: string
 }
 
+/** Waar een taak vandaan komt: een nieuwe mail op support@ */
+export interface HrTaskSource {
+  kind: 'support-mail'
+  mailbox: string
+  uid: number
+  from: string
+  subject: string
+  /** ISO */
+  date: string
+}
+
+/** Een punt op je eigen to-do-lijst (alleen jij ziet hem) */
+export interface HrTodo {
+  id: string
+  text: string
+  /** Voor welke dag (YYYY-MM-DD); oude punten zonder dag horen bij de dag waarop ze gemaakt zijn */
+  day: string
+  createdAt: string
+  doneAt?: string
+}
+
+/** Hoe ver een mail is: de taak die erbij hoort (voor wie, klaar) */
+export interface HrMailTaak {
+  id: string
+  assignee: string
+  done: boolean
+}
+
+/** Het homescreen */
+export interface HrHome {
+  /** Voornaam van wie er ingelogd is */
+  firstName: string
+  /** Jouw naam in de takenlijst (een van HR_STAFF), als die er is */
+  staff?: string
+  /** Open taken voor jou (oudste datum eerst) */
+  mine: HrTask[]
+  /** Open taken uit de support-mail (nieuwste eerst), ook nog niet verdeelde */
+  support: HrTask[]
+  todos: HrTodo[]
+  /** Jouw open taken (het getal in het menu): weg als je op Klaar klikt. Een herhalende taak telt pas als hij weer aan de beurt is. */
+  badge: number
+  /** Welke van jouw taken iemand anders aan jou gaf (die krijgen een markering "nieuw") */
+  fresh: string[]
+  /** Geen recht op CRM Icares, of de map niet bereikbaar: dan alleen de to-do-lijst */
+  note?: string
+}
+
 export interface HrTaskInput {
   text: string
   assignee: string
-  companyId: string
+  companyId?: string
   personId?: string
   due?: string
+  repeat?: HrRepeat
 }
 
 export interface HrTaskPatch {
@@ -126,14 +249,90 @@ export interface HrTaskPatch {
   /** null = geen datum */
   due?: string | null
   text?: string
+  /** null = niet meer herhalen */
+  repeat?: HrRepeat | null
+  /** null = geen organisatie (en dan ook geen persoon) */
+  companyId?: string | null
 }
 
-/** Een gekoppelde mailbox (Outlook op het web in het dashboard) */
-export interface HrMailbox {
-  address: string
-  /** Eigen sessie (cookies) per mailbox */
-  partition: string
-  url: string
+// ---------- herhalende taken ----------
+
+export const HR_REPEATS = ['daily', 'weekdays', 'weekly', 'monthly', 'month-last-workday', 'month-end', 'quarterly', 'yearly'] as const
+export type HrRepeat = (typeof HR_REPEATS)[number]
+
+export const HR_REPEAT_LABEL: Record<HrRepeat, string> = {
+  daily: 'Elke dag',
+  weekdays: 'Elke werkdag',
+  weekly: 'Elke week',
+  monthly: 'Elke maand',
+  'month-last-workday': 'Laatste werkdag van de maand',
+  'month-end': 'Laatste dag van de maand',
+  quarterly: 'Elk kwartaal',
+  yearly: 'Elk jaar'
+}
+
+const ymd = (d: string): [number, number, number] => [Number(d.slice(0, 4)), Number(d.slice(5, 7)) - 1, Number(d.slice(8, 10))]
+const fmtDay = (y: number, m: number, d: number): string => new Date(Date.UTC(y, m, d)).toISOString().slice(0, 10)
+const dow = (y: number, m: number, d: number): number => new Date(Date.UTC(y, m, d)).getUTCDay()
+const lastDay = (y: number, m: number): number => new Date(Date.UTC(y, m + 1, 0)).getUTCDate()
+function lastWorkday(y: number, m: number): number {
+  let d = lastDay(y, m)
+  while (dow(y, m, d) === 0 || dow(y, m, d) === 6) d--
+  return d
+}
+
+/** Datum (lokale tijd) als "2026-12-09" */
+export function dayOf(date: Date): string {
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
+}
+
+/** De volgende keer na `due`. `anchor` = de dag in de maand waarop "elke maand/kwartaal/jaar" valt (31 -> laatste dag). */
+function step(due: string, r: HrRepeat, anchor: number): string {
+  const [y, m, d] = ymd(due)
+  const months = (n: number): string => fmtDay(y, m + n, Math.min(anchor, lastDay(y + Math.floor((m + n) / 12), (m + n) % 12)))
+  switch (r) {
+    case 'daily':
+      return fmtDay(y, m, d + 1)
+    case 'weekdays': {
+      let n = d + 1
+      while (dow(y, m, n) === 0 || dow(y, m, n) === 6) n++
+      return fmtDay(y, m, n)
+    }
+    case 'weekly':
+      return fmtDay(y, m, d + 7)
+    case 'monthly':
+      return months(1)
+    case 'quarterly':
+      return months(3)
+    case 'yearly':
+      return months(12)
+    case 'month-end':
+      return fmtDay(y, m + 1, lastDay(y + Math.floor((m + 1) / 12), (m + 1) % 12))
+    case 'month-last-workday': {
+      const ny = y + Math.floor((m + 1) / 12)
+      const nm = (m + 1) % 12
+      return fmtDay(ny, nm, lastWorkday(ny, nm))
+    }
+  }
+}
+
+/** Na afvinken: de eerstvolgende keer ná `after` (zo kom je na een late afvink niet in het verleden uit). */
+export function nextDue(due: string, r: HrRepeat, after: string, anchor = ymd(due)[2]): string {
+  let n = step(due, r, anchor)
+  for (let i = 0; n <= after && i < 1000; i++) n = step(n, r, anchor)
+  return n
+}
+
+/** De eerste keer op of na `from` (bijv. vandaag), voor een nieuwe herhalende taak zonder datum. */
+export function firstDue(r: HrRepeat, from: string): string {
+  const [y, m, d] = ymd(from)
+  if (r === 'month-end') return fmtDay(y, m, lastDay(y, m))
+  if (r === 'month-last-workday') {
+    const w = lastWorkday(y, m)
+    return d <= w ? fmtDay(y, m, w) : step(from, r, d)
+  }
+  if (r === 'weekdays' && (dow(y, m, d) === 0 || dow(y, m, d) === 6)) return step(from, r, d)
+  return from
 }
 
 /** Laatste activiteit van iedereen, nieuwste eerst */
@@ -175,8 +374,12 @@ export interface HrStatus {
   error?: string
   /** Wie er ingelogd is (auteur van nieuwe notities en taken) */
   user?: string
+  /** Jouw naam in de takenlijst (een van HR_STAFF) */
+  staff?: string
   /** Bijwerken via de Highrise-API (bovenop de export) */
   live?: HrLive
+  /** Verstuurde mails die CRM Icares bij de contacten zet: uit de map Verzonden van deze mailboxen */
+  mails?: { boxen: string[]; fouten: Record<string, string>; laatst?: string }
 }
 
 /** Zo vaak vraagt het dashboard Highrise wat er veranderd is (zolang iemand ingelogd is). */

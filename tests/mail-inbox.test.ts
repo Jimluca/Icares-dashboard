@@ -44,7 +44,7 @@ describe('inbox: onderdelen', () => {
     expect(veiligeNaam('a/b:c*?.pdf')).toBe('a_b_c__.pdf')
     expect(veiligeNaam('...')).toBe('bijlage')
     expect(imapFout(Object.assign(new Error('Command failed'), { authenticationFailed: true }), box).message).toContain('Inloggen op de inbox van support@icares.nl mislukt')
-    expect(imapFout(Object.assign(new Error('x'), { authenticationFailed: true }), eigenMailbox('jim@icares.nl', 'p')).message).toContain('koppel het adres dan opnieuw')
+    expect(imapFout(Object.assign(new Error('x'), { authenticationFailed: true }), eigenMailbox('jim-luca@icares.com', 'p')).message).toContain('koppel het adres dan opnieuw')
   })
 })
 

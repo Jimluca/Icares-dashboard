@@ -134,4 +134,34 @@ export class HighriseApi {
       return parseXml(body)
     }
   }
+
+  /**
+   * Een bestand uit Highrise downloaden (een bijlage). Alleen adressen van dit account; stuurt Highrise door naar een
+   * andere plek (de opslag van de bestanden), dan gaat de sleutel daar niet mee.
+   */
+  async download(url: string, max = 100 * 1024 * 1024): Promise<Buffer> {
+    const own = new URL(this.config.url)
+    let u = new URL(url)
+    if (u.origin !== own.origin) throw new HighriseFout('Dit bestand staat niet in jullie Highrise-account.')
+    const auth = `Basic ${Buffer.from(`${this.config.token}:X`).toString('base64')}`
+    for (let hop = 0; hop < 5; hop++) {
+      this.check()
+      const res = await this.doFetch(u.toString(), {
+        headers: { ...(u.origin === own.origin ? { Authorization: auth } : {}), 'User-Agent': 'Icares Dashboard' },
+        redirect: 'manual',
+        signal: AbortSignal.timeout(120_000)
+      })
+      if (res.status >= 300 && res.status < 400 && res.headers.get('location')) {
+        u = new URL(res.headers.get('location')!, u)
+        continue
+      }
+      if (res.status === 401 || res.status === 403) throw new HighriseFout('Highrise weigert dit bestand (geen toegang).', res.status)
+      if (res.status === 404) throw new HighriseFout('Dit bestand staat niet (meer) in Highrise.', 404)
+      if (!res.ok) throw new HighriseFout(`Downloaden uit Highrise mislukte (${res.status}).`, res.status)
+      const buf = Buffer.from(await res.arrayBuffer())
+      if (buf.length > max) throw new HighriseFout('Dit bestand is te groot om te openen.')
+      return buf
+    }
+    throw new HighriseFout('Highrise stuurt te vaak door bij dit bestand.')
+  }
 }

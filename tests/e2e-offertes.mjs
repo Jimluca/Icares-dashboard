@@ -70,7 +70,7 @@ const kies = (label, waarde) => main.locator('label.field').filter({ has: page.l
 try {
   await page.getByLabel('Wachtwoord', { exact: true }).fill(PASSWORD)
   await page.getByRole('button', { name: 'Inloggen' }).click()
-  await page.getByRole('heading', { name: 'Documenten' }).waitFor()
+  await page.getByRole('heading', { name: /^Welkom/ }).waitFor()
 
   // Menu
   ok('zijbalk heeft geen "Prijslijsten (binnenkort)" meer', !(await page.locator('nav').innerText()).includes('Binnenkort'))

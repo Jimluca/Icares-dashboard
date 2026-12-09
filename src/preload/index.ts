@@ -23,7 +23,7 @@ const METHODS: (keyof Api)[] = [
   'prijzenLaden', 'prijzenOpslaan', 'wefactSleutelGroep', 'wefactDebiteuren', 'wefactDebiteur', 'documentMaken', 'documentOpenen',
   'highriseStatus', 'highriseSearch', 'highriseDetail', 'highriseBody', 'highriseFeed', 'highriseRecent', 'highriseTasks',
   'highriseAddNote', 'highriseDeleteNote', 'highriseAddTask', 'highriseUpdateTask', 'highriseDeleteTask',
-  'mailboxList', 'mailboxAdd', 'mailboxRemove', 'highriseSyncNow',
+  'highriseSyncNow', 'highriseCreateContact', 'highriseUpdateContact', 'highriseDeleteContact', 'highriseFiles', 'highriseOpenFile', 'homeOverview', 'todoAdd', 'todoUpdate', 'todoDelete', 'homeNaam', 'mailTaak', 'mailTaken',
   'checkRequirements', 'installRequirement', 'getSettings', 'saveSettings', 'pickFolder'
 ]
 
@@ -74,6 +74,24 @@ api.onHighriseProgress = (cb: (p: unknown) => void) => {
   const listener = (_e: unknown, p: unknown): void => cb(p)
   ipcRenderer.on('icares:highriseProgress', listener)
   return () => ipcRenderer.removeListener('icares:highriseProgress', listener)
+}
+
+api.onTaakMelding = (cb: (m: unknown) => void) => {
+  const listener = (_e: unknown, m: unknown): void => cb(m)
+  ipcRenderer.on('icares:taakMelding', listener)
+  return () => ipcRenderer.removeListener('icares:taakMelding', listener)
+}
+
+api.onNaarHome = (cb: () => void) => {
+  const listener = (): void => cb()
+  ipcRenderer.on('icares:naarHome', listener)
+  return () => ipcRenderer.removeListener('icares:naarHome', listener)
+}
+
+api.onHome = (cb: () => void) => {
+  const listener = (): void => cb()
+  ipcRenderer.on('icares:home', listener)
+  return () => ipcRenderer.removeListener('icares:home', listener)
 }
 
 api.onHighriseUpdated = (cb: (changed: boolean) => void) => {

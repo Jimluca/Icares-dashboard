@@ -81,11 +81,11 @@ const toast = (text) => page.locator('.toast', { hasText: text }).first().waitFo
 const login = async () => {
   await page.getByLabel('Wachtwoord', { exact: true }).fill(PASSWORD)
   await page.getByRole('button', { name: 'Inloggen' }).click()
-  await page.getByRole('heading', { name: 'Documenten' }).waitFor()
+  await page.getByRole('heading', { name: /^Welkom/ }).waitFor()
 }
 const open = async (name) => {
   await go('Contacten')
-  await list().getByLabel('Zoek in Highrise').fill(name)
+  await list().getByLabel('Zoek in CRM Icares').fill(name)
   const row = list()
     .locator('.entry-row')
     .filter({ has: page.locator('.entry-title').getByText(name, { exact: true }) })
@@ -95,7 +95,7 @@ const open = async (name) => {
 
 try {
   await login()
-  await nav('Highrise')
+  await nav('CRM Icares')
   await side().waitFor({ timeout: 30000 })
 
   // ---------- Eerste ronde, kort na het inloggen ----------
@@ -174,7 +174,7 @@ try {
   page = await app.firstWindow()
   await page.setViewportSize({ width: 1400, height: 900 })
   await login()
-  await nav('Highrise')
+  await nav('CRM Icares')
   await side().waitFor({ timeout: 30000 })
   ok('na opnieuw opstarten: notities uit Highrise nog zichtbaar', await until(async () => (await feedText()).includes('Tweede live notitie')))
   ok('en de verwijderde blijft weg', !(await feedText()).includes('Licentie verlengd tot augustus'))

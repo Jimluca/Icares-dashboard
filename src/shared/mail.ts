@@ -5,10 +5,24 @@ import { lange_datum, type Klantgegevens, type Soort } from './prijzen/document'
 import type { Keuze } from './prijzen/types'
 
 /** Gedeelde mailboxen: staan in de kluis (gebruikersnaam = dit adres); iedereen met toegang tot die vermelding mag ze gebruiken. */
-export const GEDEELDE_ADRESSEN = ['support@icares.nl']
+export const GEDEELDE_ADRESSEN = ['support@icares.nl', 'facturen@icares.nl']
 
 /** Adressen die een medewerker zelf kan koppelen met de + in het mailvenster. */
-export const MEDEWERKER_ADRESSEN = ['hans@icares.nl', 'karin@icares.nl', 'jordy@icares.nl', 'enzo@icares.nl', 'jim@icares.nl']
+export const MEDEWERKER_ADRESSEN = ['hans@icares.nl', 'karin@icares.nl', 'jordy@icares.nl', 'enzo@icares.nl', 'jim-luca@icares.com']
+
+/** Het kopje Mails in het menu: per naam de mailbox; klik je op een naam die nog niet gekoppeld is, dan kun je hem koppelen. */
+export const MAIL_MENU: { naam: string; adres: string }[] = [
+  { naam: 'Jim', adres: 'jim-luca@icares.com' },
+  { naam: 'Hans', adres: 'hans@icares.nl' },
+  { naam: 'Karin', adres: 'karin@icares.nl' },
+  { naam: 'Jordy', adres: 'jordy@icares.nl' },
+  { naam: 'Enzo', adres: 'enzo@icares.nl' },
+  { naam: 'Support', adres: 'support@icares.nl' },
+  { naam: 'Facturen', adres: 'facturen@icares.nl' }
+]
+
+/** Zelf te koppelen (met het eigen wachtwoord, alleen voor jou bewaard): de medewerkers, en support@ en facturen@ als die niet in de kluis staan. */
+export const KOPPELBARE_ADRESSEN = [...MEDEWERKER_ADRESSEN, ...GEDEELDE_ADRESSEN]
 
 /** Id van een zelf gekoppelde mailbox (gedeelde mailboxen hebben het id van hun kluisvermelding). */
 export const eigenId = (adres: string): string => `eigen:${adres.trim().toLowerCase()}`
@@ -110,7 +124,9 @@ export interface MailStatus {
 
 /** Verzoek om de pagina Mail te openen op een mailbox (en eventueel een mail), bijv. na een klik op een melding. */
 export interface MailVerzoek {
-  mailboxId: string
+  mailboxId?: string
+  /** Vanuit het menu Mails: deze mailbox (of koppelen als hij er nog niet is) */
+  adres?: string
   uid?: number
   /** Volgnummer, zodat hetzelfde verzoek nog een keer kan */
   nr: number

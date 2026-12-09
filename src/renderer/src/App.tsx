@@ -12,11 +12,13 @@ import { Passwords } from './Passwords'
 import { Scripts } from './Scripts'
 import { ThisPc } from './ThisPc'
 import { MailProvider } from './mail'
-import { MailMenuKnop, MailPagina } from './MailPagina'
+import { MailMenu, MailPagina } from './MailPagina'
+import { Quest } from './Quest'
+import { Home, HomeNavKnop } from './Home'
 import type { MailVerzoek } from '../../shared/mail'
 import { Icon, Modal, useAction, useToast } from './ui'
 
-type Page = 'documenten' | 'wieiswie' | 'passwords' | 'scripts' | 'pc' | 'admin' | 'administratie' | 'offertes' | 'highrise'
+type Page = 'home' | 'documenten' | 'wieiswie' | 'passwords' | 'scripts' | 'pc' | 'admin' | 'administratie' | 'offertes' | 'highrise' | 'quest'
 
 export function App() {
   const [session, setSession] = useState<SessionInfo | null | undefined>(undefined)
@@ -117,13 +119,17 @@ function Login({ onLogin }: { onLogin: (s: SessionInfo) => void }) {
 }
 
 function Shell({ session, onLogout, onRefresh }: { session: SessionInfo; onLogout: () => void; onRefresh: () => void }) {
-  const [page, setPage] = useState<Pagina>('documenten')
+  const [page, setPage] = useState<Pagina>('home')
   const [mailVerzoek, setMailVerzoek] = useState<MailVerzoek | undefined>(undefined)
   const naarMail = useCallback((v?: MailVerzoek) => {
     setMailVerzoek(v)
     setPage('mail')
   }, [])
   const [changePw, setChangePw] = useState(false)
+  const toastShell = useToast()
+  // Nieuwe taak voor jou: melding in het dashboard; klik op de melding van Windows = naar Home
+  useEffect(() => api.onTaakMelding((m) => toastShell(`${m.titel}: ${m.tekst.replace(/\n/g, ' · ')}`)), [toastShell])
+  useEffect(() => api.onNaarHome(() => setPage('home')), [])
   const isSuper = session.role === 'superadmin'
   const canAdministratie = isSuper || session.scriptIds.includes('administratie')
   const canOffertes = isSuper || session.scriptIds.includes('offertes')
@@ -146,7 +152,7 @@ function Shell({ session, onLogout, onRefresh }: { session: SessionInfo; onLogou
           </span>
         </div>
         <nav>
-          <MailMenuKnop actief={page === 'mail'} openen={naarMail} />
+          <HomeNavKnop actief={page === 'home'} onClick={() => setPage('home')} />
           {nav.map((n) => (
             <button key={n.id} className={`nav-item ${page === n.id ? 'active' : ''}`} onClick={() => setPage(n.id)}>
               <Icon name={n.icon} />
@@ -168,9 +174,17 @@ function Shell({ session, onLogout, onRefresh }: { session: SessionInfo; onLogou
           {canHighrise && (
             <button className={`nav-item ${page === 'highrise' ? 'active' : ''}`} onClick={() => setPage('highrise')}>
               <Icon name="building" />
-              Highrise
+              CRM Icares
             </button>
           )}
+          <MailMenu actief={page === 'mail' ? mailVerzoek?.adres : undefined} openen={naarMail} />
+          <div className="nav-section" aria-label="Quest">
+            <div className="nav-head">Quest</div>
+            <button className={`nav-item nav-sub ${page === 'quest' ? 'active' : ''}`} onClick={() => setPage('quest')}>
+              <Icon name="play" />
+              Importtool
+            </button>
+          </div>
         </nav>
         <div className="sidebar-foot">
           <M365Foot />
@@ -190,6 +204,7 @@ function Shell({ session, onLogout, onRefresh }: { session: SessionInfo; onLogou
       </aside>
       <main className="content">
         {page === 'mail' && <MailPagina verzoek={mailVerzoek} />}
+        {page === 'home' && <Home openMail={naarMail} openCrm={() => setPage(canHighrise ? 'highrise' : 'home')} />}
         {page === 'documenten' && <Documenten />}
         {page === 'wieiswie' && <WieIsWie />}
         {page === 'passwords' && <Passwords session={session} />}
@@ -198,6 +213,7 @@ function Shell({ session, onLogout, onRefresh }: { session: SessionInfo; onLogou
         {page === 'administratie' && canAdministratie && <Administratie />}
         {page === 'offertes' && canOffertes && <Offertes />}
         {page === 'highrise' && canHighrise && <Highrise />}
+        {page === 'quest' && <Quest />}
         {page === 'admin' && isSuper && <Admin session={session} onRefresh={onRefresh} />}
       </main>
       {changePw && <ChangePassword onClose={() => setChangePw(false)} />}

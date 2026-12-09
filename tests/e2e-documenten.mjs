@@ -54,8 +54,10 @@ const main = page.locator('main')
 try {
   await page.getByLabel('Wachtwoord', { exact: true }).fill(PASSWORD)
   await page.getByRole('button', { name: 'Inloggen' }).click()
+  await page.getByRole('heading', { name: /^Welkom/ }).waitFor()
+  ok('na inloggen opent het homescreen', true)
+  await page.locator('.sidebar nav').getByRole('button', { name: 'Documenten' }).click()
   await page.getByRole('heading', { name: 'Documenten' }).waitFor()
-  ok('na inloggen opent Documenten', true)
 
   // Koppelen
   await main.getByRole('button', { name: 'Koppelen met Microsoft 365' }).click()

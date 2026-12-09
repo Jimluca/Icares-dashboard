@@ -8,7 +8,7 @@ import { channel, type Api, type CopyField, type EditableEntry, type SettingsVie
 import { SCRIPTS } from '../shared/scripts'
 import type { Entry, EntryInput, EntrySummary, Result } from '../shared/types'
 import type { DocRef } from '../shared/m365'
-import { HR_LIVE_MINUTES, type HrMailbox } from '../shared/highrise'
+import { HR_LIVE_MINUTES, staffName, type HrTask } from '../shared/highrise'
 import { vaultPath } from './paths'
 import { findScript, insideRoot, runScript, scriptFolder, scriptPath, toView } from './scripts/runner'
 import { checkRequirement, installRequirement, LABELS, PC_REQUIREMENTS } from './scripts/requirements'
@@ -34,16 +34,18 @@ import {
   bewaarHandtekening,
   bewaarKoppeling,
   bewaarLaatsteVan,
+  bewaarVerzonden,
   gezienVan,
   koppelingenVan,
   meldingenAan,
   verwijderKoppeling,
+  verzondenVan,
   voorkeurenVan,
   zetMeldingen
 } from './mail/voorkeuren'
 import { inboxBijlage, inboxLees, inboxLijst, testInbox, veiligeNaam } from './mail/inbox'
 import { Melder, meldingTekst, type Melding } from './mail/melder'
-import { MEDEWERKER_ADRESSEN, type MailConcept } from '../shared/mail'
+import { KOPPELBARE_ADRESSEN, type MailConcept } from '../shared/mail'
 import { laadPrijzen, slaPrijzenOp } from './prijzen/opslag'
 import { maakDocument } from './documenten/service'
 import { naarPdf } from './documenten/pdf'
@@ -51,8 +53,10 @@ import { GEEN_SLEUTEL, kiesWefactSleutel, WeFact } from './wefact/client'
 import { controleerPrijstabel } from '../shared/prijzen/jaar'
 import { findQrPayloads, parseMigration, toOtpauthUri } from './vault/qr'
 import * as highrise from './highrise/service'
-import { GEEN_HIGHRISE_SLEUTEL, kiesHighriseSleutel } from './highrise/api'
-import { addMailbox, forgetMailboxSession, guardMailboxWebviews, listMailboxes, mailboxPartition, mailboxUrl, removeMailbox } from './mailbox'
+import { GEEN_HIGHRISE_SLEUTEL, HighriseApi, kiesHighriseSleutel } from './highrise/api'
+import { highriseFiles } from './highrise/files'
+import { bewaarTakenNaam, takenNaamVan } from './home'
+import { testVerzonden, verzondenSinds } from './mail/verzonden'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 
@@ -89,6 +93,7 @@ function lock(): void {
   cancelLinkCheck()
   people.resetPlatformSession()
   stopHighriseLive()
+  stopTaakMelder()
   highrise.forget()
   gekozenBijlagen.clear()
   mailMelder?.stop() // vergrendeld: niet meer controleren (de keuze van de gebruiker)
@@ -112,13 +117,135 @@ function highriseLive(s: VaultSession): Promise<void> {
   return cfg ? highrise.liveSync(cfg, hrLiveHooks) : Promise.resolve()
 }
 
+// ---------- Taken voor jou: een melding zodra er een nieuwe is ----------
+// Elke paar seconden (en meteen na een eigen wijziging) kijkt het dashboard of er een nieuwe open taak voor jou is,
+// ook een die je zelf maakte of een die een collega via de SharePoint-map gaf. Dan een melding van Windows en in het dashboard.
+let taakTimer: NodeJS.Timeout | null = null
+let bekendeTaken: Set<string> | null = null
+let taakMelderTick: () => void = () => {}
+const taakMeldingen = new Set<Notification>()
+
+/** Jouw naam in de takenlijst: zelf gekozen op het homescreen, of uit je naam in het dashboard */
+function staffVan(s: VaultSession): string | undefined {
+  return takenNaamVan(s.info().userId) ?? staffName(s.info().name)
+}
+
+function naTaak(t: HrTask): HrTask {
+  taakMelderTick()
+  return t
+}
+
+function meldTaken(nieuw: HrTask[], user: string): void {
+  const titel = nieuw.length === 1 ? 'Nieuwe taak voor jou' : `${nieuw.length} nieuwe taken voor jou`
+  const van = (t: HrTask): string => (t.assignedBy && t.assignedBy !== user ? ` (van ${t.assignedBy.split(' ')[0]})` : '')
+  const tekst = nieuw
+    .slice(0, 3)
+    .map((t) => `${t.text}${van(t)}`)
+    .join('\n')
+  win?.webContents.send('icares:taakMelding', { titel, tekst })
+  const test = mailTestMap()
+  if (test) return void fs.appendFileSync(path.join(test, 'meldingen.log'), `${titel} | ${tekst.replace(/\n/g, ' | ')}\n`)
+  if (win && !win.isFocused()) {
+    win.flashFrame(true)
+    win.once('focus', () => win?.flashFrame(false))
+  }
+  if (!Notification.isSupported()) return
+  const n = new Notification({ title: titel, body: tekst })
+  taakMeldingen.add(n)
+  n.on('click', () => {
+    taakMeldingen.delete(n)
+    if (!win) return
+    if (win.isMinimized()) win.restore()
+    win.show()
+    win.focus()
+    win.webContents.send('icares:naarHome')
+  })
+  n.on('close', () => taakMeldingen.delete(n))
+  n.show()
+}
+
+function startTaakMelder(s: VaultSession): void {
+  stopTaakMelder()
+  const tick = (): void => {
+    if (session !== s) return stopTaakMelder()
+    let mine: HrTask[]
+    try {
+      mine = highrise.home(s.info().name, s.canUseScript('highrise'), staffVan(s)).mine
+    } catch {
+      return
+    }
+    // De eerste keer alleen onthouden wat er al is (het getal bij Home laat die al zien)
+    if (bekendeTaken) {
+      const nieuw = mine.filter((t) => !bekendeTaken!.has(t.id))
+      if (nieuw.length) {
+        meldTaken(nieuw, s.info().name)
+        win?.webContents.send('icares:home')
+      }
+    }
+    bekendeTaken = new Set(mine.map((t) => t.id))
+  }
+  taakMelderTick = tick
+  tick()
+  taakTimer = setInterval(tick, Number(process.env.ICARES_TAAK_POLL_MS) || 15_000)
+}
+
+function stopTaakMelder(): void {
+  if (taakTimer) clearInterval(taakTimer)
+  taakTimer = null
+  bekendeTaken = null
+  taakMelderTick = () => {}
+}
+
+// ---------- Verstuurde mails in CRM Icares ----------
+// Elke ronde (samen met Highrise) kijkt het dashboard in de map Verzonden van de mailboxen van wie er ingelogd is
+// (zelf gekoppeld en support@/facturen@ uit de kluis) en zet nieuwe verstuurde mails bij de juiste contacten.
+let archiefBezig = false
+const archiefFouten = new Map<string, string>()
+let archiefLaatst = ''
+
+async function mailArchief(s: VaultSession): Promise<number> {
+  if (archiefBezig || session !== s || !s.canUseScript('highrise')) return 0
+  archiefBezig = true
+  let nieuw = 0
+  try {
+    const { userId, name } = s.info()
+    const test = mailTestMap()
+    for (const box of mailboxenVan(s).boxen) {
+      if (session !== s) break
+      try {
+        const stand = verzondenVan(userId, box.adres)
+        const r = test ? testVerzonden(test, box.adres, stand) : await verzondenSinds(box, stand)
+        for (const m of r.mails) {
+          const id = highrise.mailId(m.messageId, box.adres, m.datum, m.onderwerp)
+          if (highrise.archiveerMail(name, { id, mailbox: box.adres, van: m.van, aan: m.aan, cc: m.cc, bcc: m.bcc, onderwerp: m.onderwerp, tekst: m.tekst, datum: m.datum, bijlagen: m.bijlagen })) nieuw++
+        }
+        // Pas na het verwerken onthouden tot waar het gelukt is (anders de volgende keer opnieuw)
+        bewaarVerzonden(userId, box.adres, r.stand)
+        archiefFouten.delete(box.adres)
+      } catch (e) {
+        archiefFouten.set(box.adres, e instanceof Error ? e.message : String(e))
+      }
+    }
+    archiefLaatst = new Date().toISOString()
+    if (nieuw) win?.webContents.send('icares:highriseUpdated', true)
+  } finally {
+    archiefBezig = false
+  }
+  return nieuw
+}
+
 function startHighriseLive(s: VaultSession): void {
   stopHighriseLive()
   if (!s.canUseScript('highrise')) return
   const tick = (): void =>
-    void highriseLive(s).catch(() => {
-      // staat in de status van Highrise
-    })
+    void highriseLive(s)
+      .catch(() => {
+        // staat in de status van Highrise
+      })
+      .then(() => mailArchief(s))
+      .catch(() => {
+        // staat per mailbox in archiefFouten
+      })
   hrTimer = setInterval(tick, HR_POLL_MS)
   hrFirst = setTimeout(tick, 3000) // meteen na het inloggen bijwerken
 }
@@ -137,11 +264,20 @@ function startMailMelder(): void {
   const userId = s.info().userId
   const test = mailTestMap()
   mailMelder = new Melder({
-    boxen: () => (session === s ? gedeeldeMailboxen(s.listEntries(), ipi.ipiConfig(s).smtpEntryId) : []),
+    // support@/facturen@ uit de kluis en de zelf gekoppelde mailboxen: bij nieuwe mail een melding
+    boxen: () => (session === s ? mailboxenVan(s).boxen : []),
     gezien: { lees: (a) => gezienVan(userId, a), bewaar: (a, g) => bewaarGezien(userId, a, g) },
     controleer: test ? async (_b, vanaf) => testInbox(test).controle(vanaf) : undefined,
     intervalMs: Number(process.env.ICARES_MAIL_POLL_MS) || 60_000,
     melden: (m) => {
+      // Nieuwe mail op support@: een taak op het homescreen (nog niet verdeeld)
+      if (m.nieuw.length && m.adres === 'support@icares.nl' && session === s && s.canUseScript('highrise')) {
+        try {
+          if (highrise.supportTasks(s.info().name, m.adres, m.nieuw)) win?.webContents.send('icares:home')
+        } catch {
+          // map niet bereikbaar: de volgende keer
+        }
+      }
       const melden = meldingenAan(userId)
       win?.webContents.send('icares:mailStatus', { ...m, melden })
       if (m.nieuw.length && melden) toonMailMelding(m)
@@ -217,9 +353,6 @@ function settingsView(): SettingsView {
 }
 
 /** Offertes, licenties en conceptfacturen: eigen recht (super admin altijd). */
-/** Gekoppelde mailboxen (per gebruiker, op deze pc; naast de Highrise-gegevens). */
-const mailboxFile = (): string => path.join(path.dirname(highrise.dataDir()), 'mailboxen.json')
-const mailboxView = (list: string[]): HrMailbox[] => list.map((address) => ({ address, partition: mailboxPartition(address), url: mailboxUrl(address) }))
 
 /** Voortgang naar het scherm en een regel in het logboek als de export klaarstaat. */
 function highriseHooks(who: string): highrise.PrepareHooks {
@@ -287,6 +420,29 @@ function magBijlage(s: VaultSession, pad: string): boolean {
   if (!s.canUseScript('offertes')) return false
   const root = path.resolve(loadSettings().salesRoot)
   return pad.toLowerCase().startsWith(root.toLowerCase() + path.sep)
+}
+
+/** Programma's en scripts niet zomaar starten: die alleen in de map laten zien */
+const UITVOERBAAR = /\.(exe|com|bat|cmd|msi|msp|scr|pif|cpl|js|jse|vbs|vbe|wsf|wsh|ps1|psm1|hta|jar|lnk|reg|url|appref-ms|application|gadget|msc|dll)$/i
+
+/** Een bestand openen met het programma van Windows (in de end-to-end-test alleen in een logboek). */
+async function openBestand(file: string): Promise<void> {
+  const log = process.env.ICARES_USERDATA ? process.env.ICARES_OPEN_LOG : undefined
+  if (log) return void fs.appendFileSync(log, `${file}\n`)
+  if (UITVOERBAAR.test(file)) return void shell.showItemInFolder(file)
+  const fout = await shell.openPath(file)
+  if (fout) throw new Error(`Openen lukte niet: ${fout}`)
+}
+
+/** Welke mailboxen hun verstuurde mail in CRM Icares zetten, en of dat lukt */
+function mailArchiefStatus(s: VaultSession): { boxen: string[]; fouten: Record<string, string>; laatst?: string } {
+  let boxen: string[] = []
+  try {
+    boxen = mailboxenVan(s).boxen.map((b) => b.adres)
+  } catch {
+    boxen = []
+  }
+  return { boxen, fouten: Object.fromEntries([...archiefFouten].filter(([a]) => boxen.includes(a))), ...(archiefLaatst ? { laatst: archiefLaatst } : {}) }
 }
 
 const GEEN_MAILBOX = 'Kies bij Van een mailbox, of koppel je eigen e-mailadres met de + naast Van.'
@@ -378,6 +534,7 @@ const handlers: Handlers = {
         })
       startHighriseLive(s)
       startMailMelder()
+      startTaakMelder(s)
       return session.info()
     }),
   logout: () => lock(),
@@ -962,7 +1119,7 @@ const handlers: Handlers = {
       const gekoppeld = new Set(boxen.filter((b) => b.soort === 'eigen').map((b) => b.adres))
       return {
         mailboxen: boxen.map(({ id, adres, titel, soort }) => ({ id, adres, titel, soort })),
-        koppelbaar: MEDEWERKER_ADRESSEN.filter((a) => !gekoppeld.has(a)),
+        koppelbaar: KOPPELBARE_ADRESSEN.filter((a) => !gekoppeld.has(a) && !boxen.some((b) => b.adres === a)),
         opnieuwKoppelen: onleesbaar,
         laatsteVan: v.laatsteVan,
         handtekeningen: v.handtekeningen,
@@ -973,7 +1130,7 @@ const handlers: Handlers = {
     wrap(async () => {
       const s = need()
       const a = String(adres ?? '').trim().toLowerCase()
-      if (!MEDEWERKER_ADRESSEN.includes(a)) throw new Error('Kies een van de e-mailadressen uit de lijst.')
+      if (!KOPPELBARE_ADRESSEN.includes(a)) throw new Error('Kies een van de e-mailadressen uit de lijst.')
       const pass = String(wachtwoord ?? '')
       if (!pass.trim()) throw new Error('Vul het wachtwoord van de mailbox in.')
       const box = eigenMailbox(a, pass)
@@ -1117,17 +1274,18 @@ const handlers: Handlers = {
       const s = needHighrise()
       const st = await highrise.check(highriseHooks(s.info().name), !!rescan)
       const configured = !!kiesHighriseSleutel(s.listEntries())
-      return { ...st, user: s.info().name, ...(st.live ? { live: { ...st.live, configured } } : {}) }
+      return { ...st, user: s.info().name, ...(staffVan(s) ? { staff: staffVan(s) } : {}), ...(st.live ? { live: { ...st.live, configured } } : {}), mails: mailArchiefStatus(s) }
     }),
   highriseSyncNow: () =>
     wrap(async () => {
       const s = needHighrise()
       const cfg = kiesHighriseSleutel(s.listEntries())
+      await mailArchief(s)
       if (!cfg) throw new Error(GEEN_HIGHRISE_SLEUTEL)
       await highrise.liveSync(cfg, hrLiveHooks)
       const st = highrise.status()
       if (st.live?.error) throw new Error(st.live.error)
-      return { ...st, user: s.info().name, ...(st.live ? { live: { ...st.live, configured: true } } : {}) }
+      return { ...st, user: s.info().name, ...(st.live ? { live: { ...st.live, configured: true } } : {}), mails: mailArchiefStatus(s) }
     }),
   highriseSearch: (q) =>
     wrap(() => {
@@ -1152,17 +1310,77 @@ const handlers: Handlers = {
     }),
   highriseAddNote: (contactId, body) => wrap(() => highrise.addNote(needHighrise().info().name, String(contactId), String(body ?? ''))),
   highriseDeleteNote: (id) => wrap(() => highrise.deleteNote(needHighrise().info().name, String(id))),
-  highriseAddTask: (input) => wrap(() => highrise.addTask(needHighrise().info().name, input ?? {})),
-  highriseUpdateTask: (id, patch) => wrap(() => highrise.updateTask(needHighrise().info().name, String(id), patch ?? {})),
+  highriseAddTask: (input) => wrap(() => naTaak(highrise.addTask(needHighrise().info().name, input ?? {}))),
+  highriseUpdateTask: (id, patch) => wrap(() => naTaak(highrise.updateTask(needHighrise().info().name, String(id), patch ?? {}))),
   highriseDeleteTask: (id) => wrap(() => highrise.deleteTask(needHighrise().info().name, String(id))),
-  mailboxList: () => wrap(() => mailboxView(listMailboxes(mailboxFile(), needHighrise().info().name))),
-  mailboxAdd: (address) => wrap(() => mailboxView(addMailbox(mailboxFile(), needHighrise().info().name, String(address ?? '')))),
-  mailboxRemove: (address) =>
+  highriseCreateContact: (input) => wrap(() => highrise.createContact(needHighrise().info().name, input)),
+  highriseUpdateContact: (id, patch) => wrap(() => highrise.updateContact(needHighrise().info().name, String(id), patch)),
+  highriseDeleteContact: (id) => wrap(() => highrise.deleteContact(needHighrise().info().name, String(id))),
+  homeOverview: () =>
+    wrap(() => {
+      // Niet need(): het scherm vraagt dit regelmatig, en dat mag de automatische vergrendeling niet uitstellen
+      const s = session
+      if (!s) throw new VaultError('Je bent niet (meer) ingelogd.')
+      return highrise.home(s.info().name, s.canUseScript('highrise'), staffVan(s))
+    }),
+  homeNaam: (naam) =>
+    wrap(() => {
+      const s = need()
+      bewaarTakenNaam(s.info().userId, String(naam ?? ''))
+      taakMelderTick() // je taken horen nu bij deze naam
+    }),
+  mailTaak: (mailboxId, kop, assignee) =>
+    wrap(() => {
+      const s = needHighrise()
+      const box = mailboxMetId(s, mailboxId)
+      const k = kop ?? ({} as Record<string, unknown>)
+      const m = { uid: Number(k.uid), van: String(k.van ?? ''), vanAdres: String(k.vanAdres ?? ''), onderwerp: String(k.onderwerp ?? ''), datum: String(k.datum ?? '') }
+      if (!Number.isFinite(m.uid)) throw new Error('Onbekende mail.')
+      const t = highrise.mailTaak(s.info().name, box.adres, m, String(assignee ?? ''))
+      win?.webContents.send('icares:home')
+      return naTaak(t)
+    }),
+  mailTaken: (mailboxId, koppen) =>
+    wrap(() => {
+      const s = needHighrise()
+      const box = mailboxMetId(s, mailboxId)
+      const lijst = (Array.isArray(koppen) ? koppen : []).slice(0, 500).map((k) => ({ uid: Number(k.uid), datum: String(k.datum ?? ''), onderwerp: String(k.onderwerp ?? '') }))
+      return highrise.mailTaken(box.adres, lijst)
+    }),
+  todoAdd: (text, day) => wrap(() => highrise.todoAdd(need().info().name, String(text ?? ''), day ? String(day) : undefined)),
+  todoUpdate: (id, patch) => wrap(() => highrise.todoUpdate(need().info().name, String(id), patch ?? {})),
+  todoDelete: (id) => wrap(() => highrise.todoDelete(need().info().name, String(id))),
+  highriseFiles: (id) =>
     wrap(async () => {
-      const r = removeMailbox(mailboxFile(), needHighrise().info().name, String(address ?? ''))
-      // Uitloggen op deze pc als niemand anders hier die mailbox nog gebruikt
-      if (r.unused) await forgetMailboxSession(String(address))
-      return mailboxView(r.list)
+      const s = needHighrise()
+      const { files, subjects } = highrise.filesFor(String(id))
+      if (!subjects.length) return { files, highrise: 'ok' }
+      const cfg = kiesHighriseSleutel(s.listEntries())
+      if (!cfg) return { files, highrise: 'geen-sleutel' }
+      try {
+        const hr = await highriseFiles(new HighriseApi(cfg), subjects)
+        return { files: [...files, ...hr].sort((a, b) => (b.written ?? '').localeCompare(a.written ?? '')), highrise: 'ok' }
+      } catch (e) {
+        return { files, highrise: e instanceof Error ? e.message : String(e) }
+      }
+    }),
+  highriseOpenFile: (ref, name) =>
+    wrap(async () => {
+      const s = needHighrise()
+      const r = String(ref ?? '')
+      let file: string
+      if (r.startsWith('crm:')) file = highrise.crmFilePath(r)
+      else if (r.startsWith('hr:')) {
+        const cfg = kiesHighriseSleutel(s.listEntries())
+        if (!cfg) throw new Error(GEEN_HIGHRISE_SLEUTEL)
+        const data = await new HighriseApi(cfg).download(r.slice(3))
+        const dir = path.join(app.getPath('temp'), 'IcaresDashboard', 'highrise-bestanden')
+        fs.mkdirSync(dir, { recursive: true })
+        const kort = crypto.createHash('sha1').update(r).digest('hex').slice(0, 8)
+        file = path.join(dir, `${kort} ${veiligeNaam(String(name ?? '') || 'bestand')}`)
+        fs.writeFileSync(file, data)
+      } else throw new Error('Onbekend bestand.')
+      await openBestand(file)
     }),
   highriseBody: (contactId, activityId) =>
     wrap(() => {
@@ -1212,9 +1430,7 @@ function createWindow(): void {
       contextIsolation: true,
       sandbox: true,
       nodeIntegration: false,
-      spellcheck: false,
-      // Alleen voor de ingebouwde mailbox (Outlook op het web); zie mailbox.ts voor de beveiliging
-      webviewTag: true
+      spellcheck: false
     }
   })
   // Geen nieuwe vensters of navigatie naar buiten; links gaan naar de browser
@@ -1238,7 +1454,6 @@ app.on('second-instance', () => {
 if (!app.requestSingleInstanceLock()) {
   app.quit()
 } else {
-  guardMailboxWebviews()
   void app.whenReady().then(createWindow)
   app.on('will-quit', () => administratie.stopDemo())
   app.on('window-all-closed', async () => {
